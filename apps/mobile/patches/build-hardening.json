@@ -75,16 +75,11 @@
     },
     {
       "package": "node-forge",
-      "version": "1.4.3",
+      "version": "1.4.5",
       "file": "lib/rsa.js",
-      "beforeSha256": "6632e195295ce76f6bb9131ee770dcd6cc1ee4ffac7906302208b00faf95a87f",
-      "afterSha256": "b773ec72d650d258ca1ca90385ee2ba6e7b222ccfd2d4c1c5eb80ae2a87a5a10",
-      "changes": [
-        {
-          "before": "obj.value.length !== 2) {",
-          "after": "obj.value.length !== 2 ||\n            obj.value[0].value.length !==\n              (('parameters' in capture) ? 2 : 1)) {"
-        }
-      ]
+      "beforeSha256": "8e16bfec1e90ebdf93faeb9c043fcd8667a27e97bd20c897f005f2ae0336b52b",
+      "afterSha256": "8e16bfec1e90ebdf93faeb9c043fcd8667a27e97bd20c897f005f2ae0336b52b",
+      "changes": []
     },
     {
       "package": "query-string",

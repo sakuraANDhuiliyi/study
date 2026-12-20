@@ -130,7 +130,7 @@ node --env-file=.data/review.env --import tsx scripts/verify-mobile-device.ts
 
 ## 原生依赖审计记录
 
-预览包构建检查锁定依赖与补丁摘要。本版构建使用 `node-forge@1.4.3`，实际审计输出保存在 `apps/mobile/.data/dependency-audit.json`。可在 `apps/mobile` 运行 `npm run audit:build` 重新生成。
+预览包构建检查锁定依赖与补丁摘要。本版构建使用 `node-forge@1.4.5`，对该依赖只校验上游文件摘要，不再应用旧版本补丁，实际审计输出保存在 `apps/mobile/.data/dependency-audit.json`。可在 `apps/mobile` 运行 `npm run audit:build` 重新生成。
 
 构建脚本核对固定版本和文件摘要，并运行过深模式、无效签名与有效签名的回归。依赖升级后须按锁文件和新版本源码复核这些检查。
 
