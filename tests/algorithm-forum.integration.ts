@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { extraApiStartupMs } from './helpers/api-startup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +10,7 @@ const db = new PrismaClient(),
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 test(
   'algorithm forum: explicit community visibility, private organizations and transactional moderation',
-  { timeout: 120000 },
+  { timeout: 120000 + extraApiStartupMs },
   async (t) => {
     const database = new URL(process.env.DATABASE_URL!);
     assert.notEqual(process.env.NODE_ENV, 'production');
@@ -77,7 +78,7 @@ test(
     }
     try {
       let ready = false;
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 120 + extraApiStartupMs / 100; i++) {
         if (server.exitCode !== null) throw new Error(`API stopped: ${logs.slice(-1500)}`);
         try {
           if ((await fetch(`${origin}/api/health`)).ok) {
@@ -89,7 +90,7 @@ test(
         }
         await sleep(100);
       }
-      assert.ok(ready);
+      assert.ok(ready, 'Isolated forum API did not become healthy within the startup deadline');
       const seed = await db.user.findUniqueOrThrow({ where: { username: 'student' } });
       const a = await db.organization.create({ data: { name: `论坛机构A-${suffix}` } }),
         b = await db.organization.create({ data: { name: `论坛机构B-${suffix}` } }),
@@ -331,6 +332,75 @@ test(
           });
           assert.equal((await peer.call(`/algorithm-forum/posts/${publicPost.id}/replies`)).total, 0);
           assert.ok((await db.algorithmForumReply.findUniqueOrThrow({ where: { id: reply.id } })).deletedAt);
+        },
+      );
+      await t.test(
+        'reply ranking and resolution filters apply before paging within the visible scope',
+        async () => {
+          const prefix = 'ranking-' + suffix;
+          const sameTime = new Date('2025-01-01T00:00:00Z');
+          const post = (id: string, options = {}) => ({
+            id: prefix + id,
+            title: prefix,
+            body: '讨论',
+            authorId: owner.user.id,
+            organizationId: a.id,
+            scope: 'organization',
+            createdAt: sameTime,
+            ...options,
+          });
+          const popular = post('-a', { solved: true });
+          const newest = post('-b', { createdAt: new Date(sameTime.getTime() + 1000) });
+          const same = post('-c', { solved: true });
+          const hidden = post('-d', { organizationId: b.id, authorId: foreign.user.id });
+          const removed = post('-e', { deletedAt: sameTime });
+          await db.algorithmForumPost.createMany({ data: [popular, newest, same, hidden, removed] });
+          const makeReply = (postId: string, deletedAt: Date | null = null) => ({
+            postId,
+            authorId: peer.user.id,
+            organizationId: a.id,
+            body: '回复',
+            deletedAt,
+          });
+          await db.algorithmForumReply.createMany({
+            data: [
+              makeReply(popular.id),
+              makeReply(popular.id),
+              makeReply(same.id),
+              makeReply(newest.id),
+              makeReply(newest.id, sameTime),
+              makeReply(newest.id, sameTime),
+            ],
+          });
+          const path = '/algorithm-forum/posts?scope=organization&q=' + prefix;
+          const page = (query: string) => peer.call(path + '&' + query);
+          assert.deepEqual(
+            (await page('sort=latest')).items.map((p: any) => p.id),
+            [newest.id, same.id, popular.id],
+          );
+          for (const [i, id] of [popular.id, newest.id, same.id].entries()) {
+            const ranked = await page('sort=replies&pageSize=1&page=' + (i + 1));
+            assert.equal(ranked.total, 3);
+            assert.deepEqual(
+              ranked.items.map((p: any) => [p.id, p.replyCount]),
+              [[id, i === 0 ? 2 : 1]],
+            );
+          }
+          assert.deepEqual(
+            (await page('sort=replies&solved=true')).items.map((p: any) => p.id),
+            [popular.id, same.id],
+          );
+          assert.deepEqual(
+            (await page('sort=replies&solved=false')).items.map((p: any) => p.id),
+            [newest.id],
+          );
+          assert.equal((await page('sort=replies&pageSize=1&page=4')).total, 3);
+          assert.deepEqual(
+            (await foreign.call(path + '&sort=replies')).items.map((p: any) => p.id),
+            [hidden.id],
+          );
+          await personal.call(path + '&sort=replies', 'GET', undefined, 403);
+          await peer.call(path + '&sort=unknown', 'GET', undefined, 400);
         },
       );
       await t.test(

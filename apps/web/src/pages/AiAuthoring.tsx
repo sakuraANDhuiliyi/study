@@ -21,9 +21,13 @@ import { EmptyState, PageTitle, Panel, QueryState, useUnsavedWarning } from '../
 import { RemoteSelect } from '../components/RemoteSelect';
 import '../ai-authoring.css';
 
-type QuestionType = 'single' | 'multiple' | 'boolean' | 'blank' | 'short';
+import {
+  blueprintPresets,
+  blueprintTotals,
+  type Blueprint,
+  type QuestionType,
+} from '../authoring-blueprints';
 type Mode = 'questions' | 'paper';
-type Blueprint = { type: QuestionType; count: number; scoreCents: number; difficulty: number };
 type GenerationInput = {
   mode: Mode;
   courseId: string;
@@ -496,7 +500,7 @@ export function AiAuthoring() {
       setError('当前身份没有组卷权限。');
       return;
     }
-    const total = input.blueprint.reduce((sum, b) => sum + b.count, 0);
+    const total = blueprintTotals(input.blueprint).count;
     if (
       total < 1 ||
       total > 10 ||
@@ -591,8 +595,7 @@ export function AiAuthoring() {
       if (version === sequence.current) setOperation('');
     }
   };
-  const totalCount = input.blueprint.reduce((sum, b) => sum + b.count, 0);
-  const totalScore = input.blueprint.reduce((sum, b) => sum + b.count * b.scoreCents, 0) / 100;
+  const { count: totalCount, cents: totalCents } = blueprintTotals(input.blueprint);
   const readonly = !!busy || draft?.status !== 'ready' || !canWrite;
   return (
     <div className="ai-authoring-page">
@@ -758,12 +761,21 @@ export function AiAuthoring() {
                 <p className="author-help">例如：顶点坐标、函数图像、实际问题建模。</p>
               </div>
               <fieldset className="author-blueprint">
-                <legend>
-                  题型安排{' '}
-                  <span>
-                    共 {totalCount} 题 · {totalScore.toFixed(2).replace(/\.00$/, '')} 分
-                  </span>
-                </legend>
+                <legend>题型安排</legend>
+                <div className="author-presets" role="group" aria-label="快捷组卷预设">
+                  {blueprintPresets.map((preset) => (
+                    <Button
+                      key={preset.name}
+                      size="small"
+                      disabled={!!busy || !canWrite}
+                      onClick={() =>
+                        setInput({ ...input, blueprint: preset.rows.map((row) => ({ ...row })) })
+                      }
+                    >
+                      {preset.name}
+                    </Button>
+                  ))}
+                </div>
                 {questionTypes.map((type) => {
                   const row = input.blueprint.find((b) => b.type === type);
                   const update = (patch: Partial<Blueprint>) =>
@@ -856,11 +868,14 @@ export function AiAuthoring() {
                   onChange={(e) => setInput({ ...input, material: e.target.value })}
                 />
               </div>
+              <p className="author-help">
+                点击生成会将题名、知识点、出题要求、题型安排和选填材料发送给管理员配置的 AI
+                服务。草稿需经审阅，不会自动发布考试。
+              </p>
               <div className="author-generate-footer">
-                <p className="author-help">
-                  点击生成会将题名、知识点、出题要求、题型安排和选填材料发送给管理员配置的 AI
-                  服务。草稿需经审阅，不会自动发布考试。
-                </p>
+                <output aria-label="出题汇总" aria-live="polite">
+                  共 <strong>{totalCount}</strong> 题 · <strong>{totalCents / 100}</strong> 分
+                </output>
                 <Button
                   type="primary"
                   icon={<BrainCircuit size={16} />}

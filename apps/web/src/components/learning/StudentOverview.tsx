@@ -178,9 +178,9 @@ export function StudentOverviewState({
         </p>
       )}
       {query.isLoading && (
-        <p role="status" aria-label="学习概览加载状态">
+        <div role="status" aria-label="学习概览加载状态">
           <Spin size="small" /> 正在加载学习概览…
-        </p>
+        </div>
       )}
       {error && (
         <Alert

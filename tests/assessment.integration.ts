@@ -192,6 +192,11 @@ test('Assessment concurrency, confidential question isolation and grading invari
       where: { userId_questionId: { userId: student.user.id, questionId: practiceQuestion.id } },
     });
     assert.equal(mistake.wrongCount, 1);
+    const recent = (await student.call('GET', `/practice?courseId=${course.id}`)).items.find(
+      (entry: any) => entry.id === session.id,
+    );
+    assert.equal(recent.courseTitle, course.title);
+    assert.deepEqual(recent.objective, { correct: 0, scored: 1, scoreCents: 0 });
     const flag = practiceQuestion.versions[0].id;
     const progressWrites = await Promise.all([
       student.raw('PUT', `/practice/${session.id}/progress`, {
@@ -395,10 +400,17 @@ test('Assessment concurrency, confidential question isolation and grading invari
       assert.ok(gradingHistory.every((record) => record.comment === partial.feedback));
       const beforeRelease = await student.call('GET', `/attempts/${attempt.id}`);
       assert.equal(beforeRelease.scoreCents, null);
+      const examInList = async () =>
+        (await student.call('GET', `/exams?courseId=${course.id}`)).items.find(
+          (entry: any) => entry.id === exam.id,
+        );
+      assert.equal((await examInList()).publishedScoreCents, null);
       assert.ok(beforeRelease.answers.every((a: any) => !('scoreCents' in a) && !('comment' in a)));
       await teacher.call('POST', `/exams/${exam.id}/release`, {});
       const released = await student.call('GET', `/attempts/${attempt.id}`);
       assert.equal(released.scoreCents, completed.scoreCents);
+      assert.equal((await examInList()).publishedScoreCents, completed.scoreCents);
+      assert.equal((await examInList()).courseTitle, course.title);
       assert.ok(released.items.every((q: any) => !('answer' in q) && !('explanation' in q)));
       assert.ok(released.answers.every((answer: any) => !('comment' in answer)));
       assert.ok(!('feedback' in released));

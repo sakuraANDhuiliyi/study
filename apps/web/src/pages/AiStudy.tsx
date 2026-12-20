@@ -14,7 +14,8 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { RouteButton } from '../components/RouteButton';
 import { ApiError, date, getCsrf, label, queryString, send, useData } from '../api';
 import {
   EmptyState,
@@ -25,6 +26,7 @@ import {
   useUnsavedWarning,
 } from '../components/shared';
 import { RemoteSelect } from '../components/RemoteSelect';
+import { canSelectMistake, selectMistakePage } from './assessments/mistake-selection';
 import '../ai-study.css';
 
 type Mistake = {
@@ -33,6 +35,7 @@ type Mistake = {
   courseId: string;
   wrongCount: number;
   mastered: boolean;
+  review?: { stem: string; studentAnswer: unknown; correctAnswer: unknown } | null;
   question?: { stem: string; type: string; knowledgePoints?: string[] } | null;
 };
 type Snapshot = {
@@ -74,7 +77,7 @@ type SearchResult = {
   sources: Source[];
   citations: { start: number; end: number; sourceId: string }[];
   searchedAt: string;
-  provider: 'openai' | 'tavily';
+  provider: 'deepseek' | 'openai' | 'tavily';
 };
 type Report = {
   id: string;
@@ -226,7 +229,7 @@ export function AiStudy() {
   const cache = useQueryClient();
   const status = useData<ServiceStatus>('/ai-study/status');
   const mistakes = useData<{ items: Mistake[]; total: number }>(
-    `/mistakes?${queryString({ courseId, page, pageSize: 10 })}`,
+    `/mistakes?${queryString({ courseId, page, pageSize: 10, review: 1 })}`,
     tab === 'new',
   );
   const history = useData<{ items: Summary[]; total: number }>(
@@ -237,6 +240,12 @@ export function AiStudy() {
   const report = detail.data;
   const maxMistakes = Math.min(10, status.data?.limits.maxMistakes || 10);
   const chosen = Object.values(selected);
+  useEffect(() => {
+    setSelected((previous) => {
+      const entries = Object.entries(previous);
+      return entries.length > maxMistakes ? Object.fromEntries(entries.slice(0, maxMistakes)) : previous;
+    });
+  }, [maxMistakes]);
   useUnsavedWarning(!!busy);
   useEffect(() => {
     if (reportId) setTab('report');
@@ -253,9 +262,9 @@ export function AiStudy() {
     const id = params.get('mistake');
     if (preselected || !mistakes.data) return;
     const item = mistakes.data.items.find((item) => item.id === id);
-    if (item?.available && item.question) setSelected((old) => ({ ...old, [item.id]: item }));
+    if (item && canSelectMistake(item)) setSelected((old) => ({ ...old, [item.id]: item }));
     if (id && !item) setError('指定错题不在当前列表中，请从可用错题重新选择。');
-    if (item && !item.available) setError('这道错题已停止开放，不能用于 AI 复盘。');
+    if (item && !canSelectMistake(item)) setError('这道错题当前没有可公开复盘的练习记录。');
     setPreselected(true);
   }, [mistakes.data, params, preselected]);
   async function invalidateHistory() {
@@ -276,12 +285,13 @@ export function AiStudy() {
         delete next[item.id];
         return next;
       }
-      if (!item.available || !item.question || Object.keys(old).length >= maxMistakes) return old;
+      if (!canSelectMistake(item) || Object.keys(old).length >= maxMistakes) return old;
       return { ...old, [item.id]: item };
     });
   }
   async function generate() {
-    if (lock.current || !chosen.length || !status.data?.analysis.available) return;
+    if (lock.current || !chosen.length || chosen.length > maxMistakes || !status.data?.analysis.available)
+      return;
     lock.current = true;
     setBusy('analysis');
     setError(undefined);
@@ -363,9 +373,9 @@ export function AiStudy() {
         title="AI 错题复盘"
         description="从真实作答中梳理错因，形成订正与复习计划。"
         extra={
-          <Link to="/practice?tab=mistakes">
-            <Button icon={<ArrowLeft size={16} />}>返回错题本</Button>
-          </Link>
+          <RouteButton to="/practice?tab=mistakes" icon={<ArrowLeft size={16} />}>
+            返回错题本
+          </RouteButton>
         }
       />
       <Tabs
@@ -457,6 +467,22 @@ export function AiStudy() {
                 disabled={!!busy}
               />
               <span>共 {mistakes.data?.total || 0} 道错题</span>
+              <Button
+                size="small"
+                disabled={
+                  !!busy ||
+                  chosen.length >= maxMistakes ||
+                  !mistakes.data?.items.some((item) => canSelectMistake(item) && !selected[item.id])
+                }
+                onClick={() =>
+                  setSelected((old) => selectMistakePage(old, mistakes.data?.items ?? [], maxMistakes))
+                }
+              >
+                全选本页
+              </Button>
+              <Button size="small" disabled={!!busy || !chosen.length} onClick={() => setSelected({})}>
+                取消全选
+              </Button>
             </div>
             <QueryState query={mistakes}>
               {mistakes.data?.items.length ? (
@@ -464,15 +490,14 @@ export function AiStudy() {
                   {mistakes.data.items.map((item) => (
                     <div
                       key={item.id}
-                      className={`ai-mistake ${selected[item.id] ? 'ai-mistake-selected' : ''} ${!item.available ? 'ai-mistake-disabled' : ''}`}
+                      className={`ai-mistake ${selected[item.id] ? 'ai-mistake-selected' : ''} ${!canSelectMistake(item) ? 'ai-mistake-disabled' : ''}`}
                     >
                       <Checkbox
-                        aria-label={`选择错题 ${plain(item.question?.stem) || item.id}`}
+                        aria-label={`选择错题 ${plain(item.review?.stem ?? item.question?.stem) || item.id}`}
                         checked={!!selected[item.id]}
                         disabled={
                           !!busy ||
-                          !item.available ||
-                          !item.question ||
+                          !canSelectMistake(item) ||
                           (!selected[item.id] && chosen.length >= maxMistakes)
                         }
                         onChange={(event) => select(item, event.target.checked)}
@@ -485,11 +510,26 @@ export function AiStudy() {
                         </div>
                         <div className="ai-mistake-stem">
                           {item.question ? (
-                            <RichContent content={item.question.stem} />
+                            <RichContent content={item.review?.stem ?? item.question.stem} />
                           ) : (
                             '此题已停止开放，不能用于复盘'
                           )}
                         </div>
+                        {item.review && (
+                          <dl className="ai-quick-answers">
+                            <div>
+                              <dt>我的作答</dt>
+                              <dd>{answerText(item.review.studentAnswer)}</dd>
+                            </div>
+                            <div>
+                              <dt>正确答案</dt>
+                              <dd>{answerText(item.review.correctAnswer)}</dd>
+                            </div>
+                          </dl>
+                        )}
+                        {item.available && item.review === null && (
+                          <p className="ai-muted">暂无可公开的作答对照</p>
+                        )}
                         {!!item.question?.knowledgePoints?.length && (
                           <p className="ai-muted">{item.question.knowledgePoints.join(' · ')}</p>
                         )}
@@ -501,9 +541,7 @@ export function AiStudy() {
                 <EmptyState
                   description={courseId ? '这门课程暂时没有错题' : '还没有错题，完成练习后可以在这里复盘'}
                 >
-                  <Link to="/practice">
-                    <Button>开始练习</Button>
-                  </Link>
+                  <RouteButton to="/practice">开始练习</RouteButton>
                 </EmptyState>
               )}
               <Pagination
@@ -600,9 +638,9 @@ export function AiStudy() {
               分析供复习参考，请结合课程内容核对。
             </p>
             {busy === 'analysis' && (
-              <p className="ai-working" role="status">
+              <div className="ai-working" role="status">
                 <Spin size="small" /> 正在整理 {chosen.length} 道错题，完成后会保存到历史报告。
-              </p>
+              </div>
             )}
           </Panel>
         </div>
@@ -918,7 +956,11 @@ export function AiStudy() {
                           <h3>检索摘要</h3>
                           <span>
                             {date(report.search.searchedAt)} ·{' '}
-                            {report.search.provider === 'tavily' ? 'Tavily' : 'OpenAI'}
+                            {
+                              { deepseek: 'DeepSeek', tavily: 'Tavily', openai: 'OpenAI' }[
+                                report.search.provider
+                              ]
+                            }
                           </span>
                         </div>
                         <p className="ai-muted">检索词：{report.search.query}</p>

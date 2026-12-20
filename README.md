@@ -1,6 +1,6 @@
 # 知学 · 学习管理系统
 
-简体中文响应式学习平台，使用真实 PostgreSQL 存储课程、学习进度、作业提交、练习、考试答卷、交流消息和审计记录。React 前端通过同源 NestJS API 完成业务，不使用前端假数据。可选的 AI 错题复盘默认使用 DeepSeek，联网检索使用 Tavily，两项服务的密钥由部署者分别填写。
+简体中文响应式学习平台，使用真实 PostgreSQL 存储课程、学习进度、作业提交、练习、考试答卷、交流消息和审计记录。React 前端通过同源 NestJS API 完成业务，不使用前端假数据。可选的 AI 错题复盘默认使用 DeepSeek，联网检索也使用 DeepSeek，复用同一把服务端密钥。
 
 实现范围及实际验证结果以 [验收记录](docs/acceptance.md) 为准。架构、权限矩阵、实体关系、状态与统计口径见 [架构文档](docs/architecture.md)。
 
@@ -52,7 +52,7 @@ npm run dev
 
 如果使用自己的 PostgreSQL，直接配置 `DATABASE_URL`，跳过 `db:local`。
 
-AI 错题复盘、联网找同类题及来源下载使用根目录 `config.yaml`：新环境先 `cp config.example.yaml config.yaml`，分别在 `ai.apiKey` 填写 DeepSeek 密钥，在 `webSearch.tavily.apiKey` 填写 Tavily 密钥。默认模型为 `deepseek-flash`（`apiStyle: deepseek`、`structuredOutput: json_object`），搜索提供方为 `tavily`；仍保留 Responses 和 Chat Completions 兼容接入。空密钥时其他学习功能照常运行。本次配置切换没有调用真实 DeepSeek 或 Tavily 账号，实际认证、配额和效果需填写密钥后核验。完整示例、官方参考和使用流程见 [AI 错题复盘接入说明](docs/ai-study.md)。
+AI 错题复盘和联网检索使用根目录 `config.yaml`。新环境执行 `cp config.example.yaml config.yaml`，在 `ai.apiKey` 填写 DeepSeek 密钥，分析与搜索共用该密钥。默认分析模型为 `deepseek-flash`，`webSearch.provider: deepseek` 调用官方 `POST /v1/tools/search`。搜索结果保留实际摘录、来源链接和引用；配置 `allowedDomains` 可限制返回来源。原有 Tavily、Responses 搜索配置继续兼容。完整配置见 [AI 错题复盘接入说明](docs/ai-study.md)。
 
 教师可在“题库与试卷”或侧栏“AI 出题”中生成题目与试卷初稿，编辑确认后保存到私有题库和固定版本试卷，再在考试中心选用。沿用同一 DeepSeek 配置，支持单选、多选、判断、填空和简答；说明见 [教师 AI 出题](docs/ai-authoring.md)。
 

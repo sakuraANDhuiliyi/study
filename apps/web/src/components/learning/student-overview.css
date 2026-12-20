@@ -17,11 +17,16 @@
   grid-row: 2;
 }
 .lms-dash-student-overview,
-.lms-dash-student-actions {
+.lms-dash-student-actions,
+.lms-dash-student-details {
   min-width: 0;
 }
-.lms-dash-student-overview .lms-dash-grid {
-  grid-template-columns: minmax(0, 1fr);
+.lms-dash-student-details {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: inherit;
+  align-items: start;
 }
 .lms-dash-student-overview .lms-dash-metrics {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -63,15 +68,30 @@
     align-items: stretch;
     gap: 20px;
   }
-  .lms-dash-student-actions {
-    order: 0;
-  }
-  .lms-dash-student-overview {
-    order: 1;
+  .lms-dash-student-details > .lms-dash-secondary {
+    display: flex;
   }
 }
 @media (max-width: 700px) {
+  .lms-dash-student-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .lms-dash-student-overview .lms-dash-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .lms-dash-student-overview .lms-dash-metric {
+    padding: 12px;
+  }
+  .lms-dash-student-overview .lms-dash-metric-top svg {
+    padding: 4px;
+  }
+  .lms-dash-student-overview .lms-dash-metric-value {
+    margin-block: 2px;
+  }
+  .lms-dash-student-actions .learning-actions-heading {
+    align-items: baseline;
+    padding: 0;
   }
 }

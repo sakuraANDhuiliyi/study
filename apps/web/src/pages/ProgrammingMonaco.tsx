@@ -1,3 +1,4 @@
+import { useAppearance } from '../appearance';
 import Editor from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
 import { monaco } from '../components/algorithms/monacoRuntime';
@@ -12,6 +13,7 @@ export default function ProgrammingMonaco(props: {
   onSave: () => void;
   onRun: () => void;
 }) {
+  const { resolved } = useAppearance();
   const latest = useRef(props);
   const instance = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   latest.current = props;
@@ -33,7 +35,7 @@ export default function ProgrammingMonaco(props: {
       path={props.path}
       language={props.language}
       value={props.value}
-      theme="vs"
+      theme={resolved === 'dark' ? 'vs-dark' : 'vs'}
       onChange={(value) => props.onChange(value || '')}
       loading={<div className="programming-editor-loading">正在加载本地代码编辑器…</div>}
       options={{

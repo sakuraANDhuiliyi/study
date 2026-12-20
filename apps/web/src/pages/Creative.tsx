@@ -28,6 +28,7 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
+import { RouteButton } from '../components/RouteButton';
 import { queryString, send, useData } from '../api';
 import { PageTitle, QueryState } from '../components/shared';
 import './creative.css';
@@ -127,9 +128,9 @@ function CreativeGallery() {
         title="创意广场"
         description="探索开源界面的布局、动效与交互，把喜欢的创意变成自己的编程作品。"
         extra={
-          <Link to="/programming">
-            <Button icon={<Code2 size={16} />}>我的编程项目</Button>
-          </Link>
+          <RouteButton to="/programming" icon={<Code2 size={16} />}>
+            我的编程项目
+          </RouteButton>
         }
       />
       <section className="creative-hero">
@@ -290,6 +291,7 @@ function CreativeGallery() {
             )}
             {!!query.data.total && (
               <Pagination
+                hideOnSinglePage
                 className="creative-pagination"
                 current={page}
                 total={query.data.total}
@@ -423,9 +425,9 @@ function CreativeDetail({ id }: { id: string }) {
             title={query.data.title}
             description={query.data.description}
             extra={
-              <Link to="/programming/creative">
-                <Button icon={<ArrowLeft size={16} />}>返回创意广场</Button>
-              </Link>
+              <RouteButton to="/programming/creative" icon={<ArrowLeft size={16} />}>
+                返回创意广场
+              </RouteButton>
             }
           />
           {query.data.source.usageNotice && (

@@ -1,0 +1,94 @@
+.dashboard-focus-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+.dashboard-focus-card header,
+.dashboard-focus-card h2,
+.dashboard-focus-action,
+.dashboard-focus-fallback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dashboard-focus-card header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.dashboard-focus-card h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.dashboard-focus-card h2 svg,
+.dashboard-focus-clock {
+  color: var(--ui-primary);
+}
+.dashboard-focus-clock {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-focus-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.dashboard-focus-metrics dt,
+.dashboard-focus-metrics small,
+.dashboard-focus-fallback {
+  color: var(--ui-text-3);
+  font-size: 12px;
+}
+.dashboard-focus-metrics dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dashboard-focus-metrics small {
+  font-weight: 400;
+  margin-inline-start: 3px;
+}
+.dashboard-focus-action,
+.dashboard-focus-fallback button {
+  justify-self: start;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  padding: 6px 11px;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dashboard-focus-action:hover {
+  color: var(--ui-primary-hover);
+}
+.dashboard-focus-card :is(a, button):focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.lms-dash-student-actions:has(.dashboard-focus-card) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (min-width: 1081px) {
+  .lms-dash-student-actions > .dashboard-focus-card {
+    order: -1;
+  }
+}
+@media (min-width: 900px) {
+  .academic-page > .dashboard-focus-card {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 22px;
+  }
+}

@@ -4,6 +4,7 @@ import {
   App,
   Button,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
@@ -17,8 +18,10 @@ import {
   Tag,
   Upload,
 } from 'antd';
-import { BrainCircuit, Download, Plus, Upload as UploadIcon } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { BrainCircuit, Download, MoreHorizontal, Plus, Upload as UploadIcon } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AssessmentCards } from './AssessmentCards';
+import { RouteButton } from '../../components/RouteButton';
 import { api, date, label, queryString, send, useAction, useData } from '../../api';
 import { useAuth } from '../../auth';
 import { RichTextEditor } from '../../components/RichTextEditor';
@@ -171,7 +174,7 @@ function QuestionEditor({ open, onClose, record }: { open: boolean; onClose: () 
             </Form.Item>
             <div className="stack" style={{ marginBottom: 20 }}>
               {children.map((c, index) => (
-                <div key={c.id} style={{ border: '1px solid #dce1e7', padding: 16, borderRadius: 6 }}>
+                <div key={c.id} style={{ border: '1px solid #e2e8f0', padding: 16, borderRadius: 6 }}>
                   <div className="list-title-line">
                     <strong style={{ fontSize: 14 }}>子题 {index + 1}（简答）</strong>
                     <Button
@@ -291,6 +294,8 @@ function QuestionEditor({ open, onClose, record }: { open: boolean; onClose: () 
 
 export function Questions() {
   const { user } = useAuth();
+  const narrow = Grid.useBreakpoint().md === false;
+  const [more, setMore] = useState(false);
   const [params] = useSearchParams();
   const [courseId, setCourseId] = useState<string | undefined>(params.get('courseId') || undefined);
   const [search, setSearch] = useState('');
@@ -318,6 +323,49 @@ export function Questions() {
   );
   const [selected, setSelected] = useState<string[]>([]);
   const action = useAction();
+  const renderQuestionActions = (r: any) => (
+    <Space size={0}>
+      <Button
+        type="link"
+        onClick={() => {
+          setRecord(r);
+          setEditor(true);
+        }}
+      >
+        编辑
+      </Button>
+      <Button type="link" onClick={() => action.mutate({ path: `/questions/${r.id}/copy` })}>
+        复制
+      </Button>
+      <Popconfirm
+        title="停用后不影响已发布试卷的历史版本，确定停用？"
+        onConfirm={() =>
+          action.mutateAsync({
+            path: `/questions/${r.id}`,
+            method: 'PATCH',
+            body: { active: false, expectedVersion: r.versions?.[0]?.version },
+          })
+        }
+      >
+        <Button danger type="link">
+          停用
+        </Button>
+      </Popconfirm>
+    </Space>
+  );
+  const questionTransfer = (
+    <>
+      <QuestionTransfer courseId={courseId} />
+      <Button
+        onClick={() => {
+          paperForm.setFieldValue('courseId', courseId);
+          setPaperOpen(true);
+        }}
+      >
+        创建试卷
+      </Button>
+    </>
+  );
   return (
     <>
       <PageTitle
@@ -325,42 +373,53 @@ export function Questions() {
         title="题库与试卷"
         description="积累高质量题目，使用固定版本组织作业与考试。"
         extra={
-          <Space wrap>
-            {user?.role === 'TEACHER' && user.permissions.includes('question.manage') && (
-              <>
-                <Link to={`/ai-authoring?${queryString({ mode: 'questions', courseId })}`}>
-                  <Button icon={<BrainCircuit size={16} />}>AI 生成题目</Button>
-                </Link>
-                {user.permissions.includes('assessment.manage') && (
-                  <Link to={`/ai-authoring?${queryString({ mode: 'paper', courseId })}`}>
-                    <Button>AI 编写试卷</Button>
-                  </Link>
-                )}
-              </>
-            )}
-            <QuestionTransfer courseId={courseId} />
-            <Button
-              onClick={() => {
-                paperForm.setFieldValue('courseId', courseId);
-                setPaperOpen(true);
-              }}
-            >
-              创建试卷
-            </Button>
-            <Button
-              type="primary"
-              icon={<Plus size={16} />}
-              onClick={() => {
-                setRecord(undefined);
-                setEditor(true);
-              }}
-            >
-              新增题目
-            </Button>
-          </Space>
+          <div className="question-actions">
+            <div className="question-action-row">
+              {narrow && (
+                <Button
+                  aria-expanded={more}
+                  aria-controls="question-secondary"
+                  icon={<MoreHorizontal size={16} />}
+                  onClick={() => setMore(!more)}
+                >
+                  更多操作
+                </Button>
+              )}
+              <Button
+                type="primary"
+                icon={<Plus size={16} />}
+                onClick={() => {
+                  setRecord(undefined);
+                  setEditor(true);
+                }}
+              >
+                新增题目
+              </Button>
+            </div>
+            <div className="question-action-row question-ai-actions">
+              {user?.role === 'TEACHER' && user.permissions.includes('question.manage') && (
+                <>
+                  <RouteButton
+                    to={`/ai-authoring?${queryString({ mode: 'questions', courseId })}`}
+                    icon={<BrainCircuit size={16} />}
+                  >
+                    AI 生成题目
+                  </RouteButton>
+                  {user.permissions.includes('assessment.manage') && (
+                    <RouteButton to={`/ai-authoring?${queryString({ mode: 'paper', courseId })}`}>
+                      AI 编写试卷
+                    </RouteButton>
+                  )}
+                </>
+              )}
+            </div>
+            <div id="question-secondary" className="question-action-row" hidden={narrow && !more}>
+              {questionTransfer}
+            </div>
+          </div>
         }
       />
-      <div className="filter-bar">
+      <div className="filter-bar assessment-filters question-filters">
         <Input.Search
           allowClear
           placeholder="搜索题干关键词"
@@ -410,98 +469,140 @@ export function Questions() {
         />
         {tab === 'questions' ? (
           <QueryState query={query}>
-            <Table
-              rowKey="id"
-              dataSource={query.data?.items || []}
-              columns={[
-                {
-                  title: '题目',
-                  render: (_, r: any) => (
-                    <div>
-                      <div className="table-title" onClick={() => setPreview(r.versions?.[0])}>
-                        {plainText(r.versions?.[0]?.stem).slice(0, 85)}
-                      </div>
-                      <div className="table-secondary">
-                        版本 {r.versions?.[0]?.version} · {r.scope === 'shared' ? '课程共享' : '个人私有'} ·{' '}
+            {narrow ? (
+              <AssessmentCards
+                label="题目管理"
+                total={query.data?.total ?? 0}
+                page={page}
+                pageSize={15}
+                onChange={setPage}
+              >
+                {(query.data?.items ?? []).map((r: any) => {
+                  const version = r.versions?.[0];
+                  return (
+                    <li key={r.id}>
+                      <header>
+                        <Tag>{label(version?.type)}</Tag>
+                        <strong>{money(version?.scoreCents)} 分</strong>
+                      </header>
+                      <h3>
+                        <button
+                          type="button"
+                          className="question-preview-link"
+                          onClick={() => setPreview(version)}
+                        >
+                          {plainText(version?.stem)}
+                        </button>
+                      </h3>
+                      <p>
+                        版本 {version?.version} · {r.scope === 'shared' ? '课程共享' : '个人私有'} ·{' '}
                         {r.practiceEnabled ? '已开放练习' : '保密题'}
+                      </p>
+                      <p>知识点 · {version?.knowledgePoints?.join('、') || '未设置'}</p>
+                      <footer>{renderQuestionActions(r)}</footer>
+                    </li>
+                  );
+                })}
+              </AssessmentCards>
+            ) : (
+              <Table
+                rowKey="id"
+                dataSource={query.data?.items || []}
+                columns={[
+                  {
+                    title: '题目',
+                    render: (_, r: any) => (
+                      <div>
+                        <div className="table-title" onClick={() => setPreview(r.versions?.[0])}>
+                          {plainText(r.versions?.[0]?.stem).slice(0, 85)}
+                        </div>
+                        <div className="table-secondary">
+                          版本 {r.versions?.[0]?.version} · {r.scope === 'shared' ? '课程共享' : '个人私有'} ·{' '}
+                          {r.practiceEnabled ? '已开放练习' : '保密题'}
+                        </div>
                       </div>
-                    </div>
-                  ),
-                },
-                { title: '题型', render: (_, r: any) => <Tag>{label(r.versions?.[0]?.type)}</Tag> },
-                { title: '分值', render: (_, r: any) => `${money(r.versions?.[0]?.scoreCents)} 分` },
-                {
-                  title: '知识点',
-                  render: (_, r: any) => (
-                    <Space size={2} wrap>
-                      {r.versions?.[0]?.knowledgePoints?.map((k: string) => (
-                        <Tag key={k}>{k}</Tag>
-                      ))}
-                    </Space>
-                  ),
-                },
-                {
-                  title: '操作',
-                  render: (_, r: any) => (
-                    <Space size={0}>
-                      <Button
-                        type="link"
-                        onClick={() => {
-                          setRecord(r);
-                          setEditor(true);
-                        }}
-                      >
-                        编辑
-                      </Button>
-                      <Button type="link" onClick={() => action.mutate({ path: `/questions/${r.id}/copy` })}>
-                        复制
-                      </Button>
-                      <Popconfirm
-                        title="停用后不影响已发布试卷的历史版本，确定停用？"
-                        onConfirm={() =>
-                          action.mutateAsync({
-                            path: `/questions/${r.id}`,
-                            method: 'PATCH',
-                            body: { active: false, expectedVersion: r.versions?.[0]?.version },
-                          })
-                        }
-                      >
-                        <Button danger type="link">
-                          停用
-                        </Button>
-                      </Popconfirm>
-                    </Space>
-                  ),
-                },
-              ]}
-              pagination={{
-                current: page,
-                pageSize: 15,
-                total: query.data?.total,
-                onChange: setPage,
-                showSizeChanger: false,
-              }}
-            />
+                    ),
+                  },
+                  { title: '题型', render: (_, r: any) => <Tag>{label(r.versions?.[0]?.type)}</Tag> },
+                  {
+                    title: '分值',
+                    width: 83,
+                    className: 'question-score',
+                    render: (_, r: any) => `${money(r.versions?.[0]?.scoreCents)} 分`,
+                  },
+                  {
+                    title: '知识点',
+                    render: (_, r: any) => (
+                      <Space size={2} wrap>
+                        {r.versions?.[0]?.knowledgePoints?.map((k: string) => (
+                          <Tag key={k}>{k}</Tag>
+                        ))}
+                      </Space>
+                    ),
+                  },
+                  {
+                    title: '操作',
+                    render: (_, r: any) => renderQuestionActions(r),
+                  },
+                ]}
+                pagination={{
+                  current: page,
+                  pageSize: 15,
+                  total: query.data?.total,
+                  onChange: setPage,
+                  showSizeChanger: false,
+                  hideOnSinglePage: true,
+                }}
+              />
+            )}
           </QueryState>
         ) : (
           <QueryState query={papers}>
-            <Table
-              rowKey="id"
-              dataSource={papers.data?.items || []}
-              columns={[
-                { title: '试卷名称', dataIndex: 'title' },
-                { title: '总分', dataIndex: 'totalCents', render: (v) => `${money(v)} 分` },
-                { title: '题目数量', render: (_, r: any) => r.items?.length ?? r._count?.items ?? '—' },
-                { title: '创建时间', dataIndex: 'createdAt', render: (v) => date(v) },
-              ]}
-              pagination={{
-                current: paperPage,
-                pageSize: 15,
-                total: papers.data?.total,
-                onChange: setPaperPage,
-                showSizeChanger: false,
-              }}
-            />
+            {narrow ? (
+              <AssessmentCards
+                label="固定版本试卷"
+                total={papers.data?.total ?? 0}
+                page={paperPage}
+                pageSize={15}
+                onChange={setPaperPage}
+              >
+                {(papers.data?.items ?? []).map((r: any) => (
+                  <li key={r.id}>
+                    <header>
+                      <h3>{r.title}</h3>
+                      <strong>{money(r.totalCents)} 分</strong>
+                    </header>
+                    <p>题目数量 · {r.items?.length ?? r._count?.items ?? '—'}</p>
+                    <p>创建时间 · {date(r.createdAt)}</p>
+                  </li>
+                ))}
+              </AssessmentCards>
+            ) : (
+              <Table
+                rowKey="id"
+                dataSource={papers.data?.items || []}
+                columns={[
+                  { title: '试卷名称', dataIndex: 'title' },
+                  {
+                    title: '总分',
+                    width: 92,
+                    className: 'question-score',
+                    dataIndex: 'totalCents',
+                    render: (v) => `${money(v)} 分`,
+                  },
+                  { title: '题目数量', render: (_, r: any) => r.items?.length ?? r._count?.items ?? '—' },
+                  { title: '创建时间', dataIndex: 'createdAt', render: (v) => date(v) },
+                ]}
+                pagination={{
+                  current: paperPage,
+                  pageSize: 15,
+                  total: papers.data?.total,
+                  onChange: setPaperPage,
+                  showSizeChanger: false,
+                  hideOnSinglePage: true,
+                }}
+              />
+            )}
           </QueryState>
         )}
       </Panel>

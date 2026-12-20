@@ -3,6 +3,7 @@ import { Alert, App, Button, Collapse, Form, Input, Pagination, Popconfirm, Spac
 import { ArrowLeft, BookOpen, Play, RotateCcw, Save } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { RouteButton } from '../components/RouteButton';
 import { useAuth } from '../auth';
 import { api, date, send, useData } from '../api';
 import { EmptyState, PageTitle, Panel, QueryState, useUnsavedWarning } from '../components/shared';
@@ -13,6 +14,7 @@ import { GoalCreateButton } from '../components/academics/Goals';
 import { kindLabels } from '../components/academics/types';
 import type { LearningModule, LearningRecord, LearningResult } from '../components/academics/types';
 import '../academics.css';
+import '../components/academics/sql-workbench.css';
 
 export function AcademicWorkbench() {
   const { id = '' } = useParams();
@@ -38,6 +40,9 @@ function Workbench({ id }: { id: string }) {
   const [storageFailed, setStorageFailed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const live = useRef(false);
+  const running = useRef(false);
+  const resultPanel = useRef<HTMLDivElement>(null);
+  const focusAfterRun = useRef(false);
   const editVersion = useRef(0);
   const scope = [user?.organizationId, user?.id, user?.role].join(':');
   const storageKey = `academic-draft:${user?.organizationId}:${user?.id}:${id}`;
@@ -64,6 +69,20 @@ function Workbench({ id }: { id: string }) {
     form.setFieldsValue(formValues(query.data, values));
     setInitialized(true);
   }, [query.data, initialized, form, storageKey]);
+  useEffect(() => {
+    if (tab !== 'result' || !focusAfterRun.current) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = resultPanel.current;
+      if (!panel) return;
+      focusAfterRun.current = false;
+      panel.focus({ preventScroll: true });
+      const top = panel.getBoundingClientRect().top;
+      if (top < parseFloat(getComputedStyle(panel).scrollMarginTop) || top > window.innerHeight / 2) {
+        panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab, record]);
   function remember() {
     editVersion.current++;
     setDirty(true);
@@ -83,7 +102,8 @@ function Workbench({ id }: { id: string }) {
     setTab('practice');
   }
   async function evaluate(values: Record<string, unknown>) {
-    if (busy) return;
+    if (running.current || !initialized) return;
+    running.current = true;
     setBusy(true);
     setError('');
     const version = editVersion.current;
@@ -95,6 +115,7 @@ function Workbench({ id }: { id: string }) {
         ...(title ? { title } : {}),
       })) as { record: LearningRecord; result: LearningResult };
       if (!live.current) return;
+      focusAfterRun.current = query.data?.kind === 'sql';
       setRecord(result.record);
       setTab('result');
       if (version === editVersion.current) {
@@ -113,6 +134,7 @@ function Workbench({ id }: { id: string }) {
     } catch (err) {
       if (live.current) setError((err as Error).message);
     } finally {
+      running.current = false;
       if (live.current) setBusy(false);
     }
   }
@@ -124,8 +146,54 @@ function Workbench({ id }: { id: string }) {
     return data.items.find((item) => item.id === record.id);
   }
   const module = query.data;
+  const isSql = module?.kind === 'sql';
+  const guidance = module && (
+    <aside className="academic-guidance">
+      <Panel title="学习目标">
+        <ul>
+          {module.learningObjectives.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </Panel>
+      <Panel title="先理解，再动手">
+        <Collapse
+          defaultActiveKey={['0']}
+          items={module.concepts.map((item, index) => ({
+            key: String(index),
+            label: item.title,
+            children: <p className="academic-preserve">{item.content}</p>,
+          }))}
+        />
+        <h3>练习步骤</h3>
+        <ol>
+          {module.instructions.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ol>
+      </Panel>
+      {!!module.resources.length && (
+        <Panel title="延伸阅读">
+          {module.resources
+            .filter((item) => /^https?:\/\//.test(item.url))
+            .map((item) => (
+              <a
+                className="academic-resource"
+                href={item.url}
+                key={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <BookOpen size={15} />
+                {item.title}
+              </a>
+            ))}
+        </Panel>
+      )}
+    </aside>
+  );
   return (
-    <div className="academic-page academic-workbench">
+    <div className={`academic-page academic-workbench${isSql ? ' sql-workbench' : ''}`}>
       <Link className="academic-back" to="/academics">
         <ArrowLeft size={16} />
         返回专业学习中心
@@ -145,49 +213,7 @@ function Workbench({ id }: { id: string }) {
               }
             />
             <div className="academic-workspace-grid">
-              <aside className="academic-guidance">
-                <Panel title="学习目标">
-                  <ul>
-                    {module.learningObjectives.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </Panel>
-                <Panel title="先理解，再动手">
-                  <Collapse
-                    defaultActiveKey={['0']}
-                    items={module.concepts.map((item, index) => ({
-                      key: String(index),
-                      label: item.title,
-                      children: <p className="academic-preserve">{item.content}</p>,
-                    }))}
-                  />
-                  <h3>练习步骤</h3>
-                  <ol>
-                    {module.instructions.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ol>
-                </Panel>
-                {!!module.resources.length && (
-                  <Panel title="延伸阅读">
-                    {module.resources
-                      .filter((item) => /^https?:\/\//.test(item.url))
-                      .map((item) => (
-                        <a
-                          className="academic-resource"
-                          href={item.url}
-                          key={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <BookOpen size={15} />
-                          {item.title}
-                        </a>
-                      ))}
-                  </Panel>
-                )}
-              </aside>
+              {!isSql && guidance}
               <section className="academic-main-panel">
                 <Panel>
                   <Tabs
@@ -200,9 +226,9 @@ function Workbench({ id }: { id: string }) {
                         children:
                           module.kind === 'algorithm' ? (
                             <EmptyState description="在算法工作台中使用四种语言编程、运行样例并查看详细题解。">
-                              <Link to="/algorithms">
-                                <Button type="primary">进入算法练习</Button>
-                              </Link>
+                              <RouteButton to="/algorithms" type="primary">
+                                进入算法练习
+                              </RouteButton>
                             </EmptyState>
                           ) : (
                             <>
@@ -275,7 +301,19 @@ function Workbench({ id }: { id: string }) {
                         label: '结果与笔记',
                         children: record ? (
                           <>
-                            <ResultView result={record.result} />
+                            {isSql ? (
+                              <div
+                                className="sql-result-focus"
+                                ref={resultPanel}
+                                tabIndex={-1}
+                                role="region"
+                                aria-label="SQL 执行结果"
+                              >
+                                <ResultView result={record.result} compactSql />
+                              </div>
+                            ) : (
+                              <ResultView result={record.result} />
+                            )}
                             <div className="academic-record-meta">
                               {date(record.createdAt)} · 已保存 · {record.id.slice(-8)}
                             </div>
@@ -352,6 +390,7 @@ function Workbench({ id }: { id: string }) {
                   />
                 </Panel>
               </section>
+              {isSql && guidance}
             </div>
           </>
         )}

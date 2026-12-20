@@ -31,6 +31,7 @@ export const liveChat = z
 export const liveList = z
   .object({
     courseId: z.string().min(1).max(100).optional(),
+    status: z.enum(['SCHEDULED', 'LIVE', 'ENDED']).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
   })

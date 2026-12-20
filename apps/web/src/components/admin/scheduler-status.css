@@ -1,42 +1,72 @@
 .scheduler-status-panel {
-  margin: 18px 0;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px 12px;
+  margin-block: 12px;
 }
 .scheduler-status-panel h3 {
-  margin: 0 0 10px;
+  margin: 0;
+  font-size: 15px;
+}
+.scheduler-status-panel > [aria-label='调度状态观测时间'] {
+  margin: 0;
+  color: var(--ui-muted);
+  text-align: end;
+  font-size: 12px;
+}
+.scheduler-status-grid,
+.scheduler-status-note,
+.scheduler-status-panel > .ant-alert {
+  grid-column: 1 / -1;
 }
 .scheduler-status-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 .scheduler-status-grid > div {
   min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-border-light);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-muted);
+}
+.scheduler-status-grid strong {
+  font-size: 13px;
 }
 .scheduler-status-grid dl {
-  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  font-size: 12px;
 }
 .scheduler-status-grid dl > div {
   display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 4px 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 6px;
 }
-.scheduler-status-grid dt {
-  color: #64748b;
+.scheduler-status-grid dt,
+.scheduler-status-note {
+  color: var(--ui-muted);
 }
 .scheduler-status-grid dd {
   margin: 0;
-  text-align: right;
+  font-weight: 500;
 }
 .scheduler-status-note {
-  color: #64748b;
+  font-size: 12px;
+  margin: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 600px) {
+@media (max-width: 767px) {
+  .scheduler-status-panel,
   .scheduler-status-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .scheduler-status-panel > [aria-label='调度状态观测时间'] {
+    text-align: start;
   }
 }

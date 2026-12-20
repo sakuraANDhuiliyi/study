@@ -1,6 +1,6 @@
 # AI 错题复盘、联网检索与资料下载
 
-本模块接在现有“练习中心 → 我的错题本”上，另有学生侧栏“AI 错题复盘”入口。默认使用 DeepSeek 的 `deepseek-flash` 分析真实错题，使用 Tavily 检索公开资料；报告与联网结果持久化保存在 PostgreSQL。DeepSeek 和 Tavily 的密钥由部署者分别填写，浏览器不接触密钥。
+本模块接在“练习中心 → 我的错题本”上，另有学生侧栏“AI 错题复盘”入口。默认使用 DeepSeek 分析真实错题并检索公开资料，分析与搜索共用 `ai.apiKey`。报告和搜索来源保存在 PostgreSQL，密钥保存在服务器配置中。
 
 ## 配置
 
@@ -11,7 +11,7 @@ cp config.example.yaml config.yaml
 chmod 600 config.yaml
 ```
 
-默认配置需要两项独立密钥：`ai.apiKey` 填写 DeepSeek 密钥，`webSearch.tavily.apiKey` 填写 Tavily 密钥，两者不复用。`ai.baseUrl` 默认是 `https://api.deepseek.com`，不要附加 `/chat/completions`；`webSearch.tavily.baseUrl` 默认是 `https://api.tavily.com`，不要附加 `/search`。模型采用 [DeepSeek 官方首页](https://api-docs.deepseek.com/) 当前推荐的名称 `deepseek-flash`，实际可用模型和额度以账号权限为准。
+只需填写 `ai.apiKey`。`ai.baseUrl` 默认为 `https://api.deepseek.com`，分析调用 Chat Completions，搜索调用 `/v1/tools/search`。根地址带 `/v1` 时会避免重复添加版本前缀。搜索接口使用相同的 Bearer 认证，不需要搜索服务的独立密钥。[DeepSeek 官方 Search API](https://api-docs.deepseek.com/api/search/)
 
 ```yaml
 ai:
@@ -25,12 +25,9 @@ ai:
   maxOutputTokens: 6000
 webSearch:
   enabled: true
-  provider: tavily
+  provider: deepseek
   maxResults: 6
   allowedDomains: []
-  tavily:
-    baseUrl: https://api.tavily.com
-    apiKey: ''
 limits:
   dailyRequests: 20
   maxDownloadMb: 10
@@ -46,7 +43,7 @@ limits:
 
 兼容能力不代表所有第三方接口都能直接使用，实际参数支持须以所选服务为准。
 
-默认联网检索独立调用 Tavily 的 `POST /search`，不依赖 DeepSeek 模型自带搜索，也不使用 `webSearch.model`，因此示例不配置该字段。Tavily 路径展示带来源和可点击引用的检索摘录。只有切换为支持 Responses `web_search` 的服务时，才使用 `webSearch.provider: openai`，并可配置对应 `webSearch.model` 来生成带引用的检索归纳。`allowedDomains` 可限制到指定教育网站及其子域，不填写时搜索公开互联网。请求与返回字段见 [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search)。
+默认搜索使用 DeepSeek 官方 Search API，发送确认后的关键词、结果数量及 `need_content: false`。返回结果中的 `url`、`title` 和 `snippet` 转为报告来源和可点击引用。来源按 `allowedDomains` 过滤、去重并限制数量，私网地址会被移除；结果为空时明确提示调整关键词。模型名称不影响此搜索接口。已有 `webSearch.provider: tavily` 仍使用其原有配置；`provider: openai` 仍使用 Responses 搜索。
 
 配置在每次请求时读取，填写后在页面点击“重新检查”即可，不必重启。格式错误、缺少密钥或主动关闭时，页面显示不可用原因，不会用假结果替代。`AI_CONFIG_PATH` 可指定服务端配置路径，默认按项目根目录定位，不依赖启动时的工作目录。YAML 未知字段、重复键、别名、超大文件会被拒绝，解析错误不会回显文件内容。服务地址生产环境要求 HTTPS；开发环境仅额外允许本机 HTTP，便于本地兼容服务与自动化测试。
 
@@ -99,18 +96,20 @@ limits:
 
 - [DeepSeek API 首页](https://api-docs.deepseek.com/)：当前模型名称 `deepseek-flash`、API 根地址与 Chat Completions 调用方式。
 - [DeepSeek JSON Output](https://api-docs.deepseek.com/guides/json_mode/)：`json_object`、JSON 提示要求、输出上限及空内容处理注意事项。
-- [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search)：默认独立搜索接口、来源与内容摘录。
+- [DeepSeek Search API](https://api-docs.deepseek.com/api/search/)：默认联网检索的请求、来源与摘录格式。
 - [OpenAI Web search](https://developers.openai.com/api/docs/guides/tools-web-search)：Responses联网工具、来源与内联引用，以及域名过滤。
 - [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)：严格JSON结构；本项目另做业务ID与长度校验。
 - [YAML解析器](https://eemeli.org/yaml/)：重复键与别名限制。
 
 ## 验证与实际限制
 
-当前配置切换（2026-10-08）：默认模型服务改为 DeepSeek `deepseek-flash`，搜索服务改为 Tavily。本次没有使用真实 DeepSeek 或 Tavily 账号发起请求，也没有验证真实模型输出、搜索质量、账号认证或计费额度。填写各自密钥后仍需做首次实际调用核验。以下保留此前验收历史；其中的模拟供应商、浏览器契约与公开文件下载结果，不构成本次 DeepSeek/Tavily 真实账号验证。
+默认搜索已改用 DeepSeek，复用现有 AI 密钥。实际查询“二分查找 时间复杂度 教材 例题”成功返回 6 个来源、6 个引用和检索摘录。端到端报告保存、权限与失败恢复另由隔离供应商及真实数据库测试验证。以下为早期验收记录。
 
-切换后的验证：全量单元测试91项通过（含14项网关契约测试），API生产构建、改动文件ESLint通过；DeepSeek/Tavily本地模拟服务与真实数据库串联的HTTP集成13项通过，覆盖请求参数、报告保存、搜索来源、权限撤销、限额及下载CSRF。本地运行服务已确认读取 `deepseek-flash` 和 `tavily`，两个密钥仍为空。本次未修改前端，未重复此前浏览器回归。
+历史配置切换（2026-10-08）：默认模型服务改为 DeepSeek `deepseek-flash`，搜索服务改为 Tavily。本次没有使用真实 DeepSeek 或 Tavily 账号发起请求，也没有验证真实模型输出、搜索质量、账号认证或计费额度。填写各自密钥后仍需做首次实际调用核验。以下保留此前验收历史；其中的模拟供应商、浏览器契约与公开文件下载结果，不构成本次 DeepSeek/Tavily 真实账号验证。
 
-密钥按用户要求留空。本轮可验证配置解析、真实数据库/HTTP链路、供应商接口契约、失败恢复、权限隔离、下载防护与浏览器交互；没有调用真实 OpenAI/Tavily 账号，也没有把模拟输出描述为实际模型能力验证。填写密钥后，服务商的认证、配额、模型兼容性及真实搜索质量需做首次实际调用核验。
+早期 Tavily 接入验证记录：全量单元测试91项通过（含14项网关契约测试），API生产构建、改动文件ESLint通过；DeepSeek/Tavily本地模拟服务与真实数据库串联的HTTP集成13项通过，覆盖请求参数、报告保存、搜索来源、权限撤销、限额及下载CSRF。本地运行服务已确认读取 `deepseek-flash` 和 `tavily`，两个密钥仍为空。本次未修改前端，未重复此前浏览器回归。
+
+早期验收时密钥留空，可验证配置解析、真实数据库/HTTP链路、供应商接口契约、失败恢复、权限隔离、下载防护与浏览器交互；没有调用真实 OpenAI/Tavily 账号，也没有把模拟输出描述为实际模型能力验证。填写密钥后，服务商的认证、配额、模型兼容性及真实搜索质量需做首次实际调用核验。
 
 ```sh
 npm run typecheck

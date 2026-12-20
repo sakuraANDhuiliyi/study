@@ -13,6 +13,10 @@ export class NotesController {
   list(@CurrentActor() actor: Actor, @Query() query: Record<string, string>) {
     return 'source' in query ? this.notes.listCombined(actor, query) : this.notes.list(actor, query);
   }
+  @Post('notes/export')
+  exportMarkdown(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.notes.exportMarkdown(actor, body);
+  }
   @Get('notes/standalone')
   listStandalone(@CurrentActor() actor: Actor, @Query() query: Record<string, string>) {
     return this.notes.listCombined(actor, { ...query, source: 'standalone' });

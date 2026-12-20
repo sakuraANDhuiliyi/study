@@ -160,6 +160,27 @@ test('独立笔记真实 HTTP、PostgreSQL 及课时协议兼容', { timeout: 90
       const legacy = (await request(student, lessonPath, 'PUT', { body: marker + ' 课时正文', revision: 0 }))
         .data.note;
       const filter = '/notes?search=' + marker;
+      const exportFilters = { source: 'all', search: marker };
+      const exported = (await request(student, '/notes/export', 'POST', exportFilters, 201)).data.items;
+      assert.deepEqual(
+        exported.map((row: { id: string }) => row.id),
+        [id, legacy.id],
+      );
+      assert.ok(exported[0].body.includes('隐私内容'));
+      assert.equal(exported[1].body, marker + ' 课时正文');
+      for (const actor of [classmate, outsider, teacher, personal]) {
+        const items = (await request(actor, '/notes/export', 'POST', exportFilters, 201)).data.items;
+        assert.ok(!items.some((row: { id: string }) => row.id === id || row.id === legacy.id));
+      }
+      const pinned = (
+        await request(student, '/notes/export', 'POST', { ...exportFilters, pinned: 'true' }, 201)
+      ).data.items;
+      assert.deepEqual(
+        pinned.map((row: { id: string }) => row.id),
+        [id],
+      );
+      await request({ ...student, csrf: 'invalid' }, '/notes/export', 'POST', exportFilters, 403);
+      await request(student, '/notes/export', 'POST', { ...exportFilters, pageSize: 500 }, 400);
       const first = (await request(student, filter + '&source=all&pageSize=1')).data;
       const second = (await request(student, filter + '&source=all&pageSize=1&page=2')).data;
       assert.equal(first.total, 2);
@@ -215,6 +236,38 @@ test('独立笔记真实 HTTP、PostgreSQL 及课时协议兼容', { timeout: 90
         data: { active: false },
       });
       assert.equal((await request(student, filter + '&source=all')).data.total, 1);
+    });
+    await t.test('筛选导出按总数限量；最后一页也能导出全部正文，超界时不返回部分笔记', async () => {
+      const category = marker + '-上限';
+      const data = Array.from({ length: 101 }, (_, index) => ({
+        userId: personal.id,
+        organizationId: personal.organizationId,
+        category,
+        title: '导出范围 ' + index,
+        pinned: index !== 100,
+        body: '多页正文 ' + index,
+      }));
+      try {
+        await db.standaloneNote.createMany({ data });
+        await request(personal, '/notes/export', 'POST', { source: 'standalone', category }, 400);
+        const exported = (
+          await request(
+            personal,
+            '/notes/export',
+            'POST',
+            { source: 'standalone', category, pinned: 'true' },
+            201,
+          )
+        ).data;
+        assert.equal(new Set(exported.items.map((row: { body: string }) => row.body)).size, 100);
+        assert.ok(exported.items.every((row: { pinned: boolean }) => row.pinned));
+        assert.deepEqual(
+          (await request(student, '/notes/export', 'POST', { source: 'all', category }, 201)).data,
+          { items: [] },
+        );
+      } finally {
+        await db.standaloneNote.deleteMany({ where: { userId: personal.id, category } });
+      }
     });
     await t.test('同一账号切换个人和机构空间不串读，旧会话失效', async () => {
       const own = created[2];

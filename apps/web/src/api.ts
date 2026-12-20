@@ -8,7 +8,9 @@ export type User = {
   role: string;
   roles: string[];
   permissions: string[];
+  permissionNames?: Record<string, string>;
   organizationId: string;
+  features?: { practice: boolean; communication: boolean; live: boolean };
   accountMode?: 'PERSONAL' | 'ORGANIZATION';
   majorId?: string | null;
   major?: { id: string; name: string; subjectId: string; description: string; moduleIds: string[] } | null;

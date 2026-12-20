@@ -24,7 +24,8 @@ import {
   type Participant,
   type TrackPublication,
 } from 'livekit-client';
-import { date, send, useData } from '../api';
+import { RouteButton } from '../components/RouteButton';
+import { date, queryString, send, useData } from '../api';
 import { useAuth } from '../auth';
 import { EmptyState, PageTitle, Panel, QueryState } from '../components/shared';
 import { RemoteSelect } from '../components/RemoteSelect';
@@ -72,21 +73,28 @@ const statuses: Record<string, string> = { SCHEDULED: '待开始', LIVE: '直播
 
 export function LiveClasses() {
   const { user } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const courseId = params.get('courseId') || '';
-  const [page, setPage] = useState(1);
+  const status = params.get('status') || undefined;
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  function filter(key: string, value?: string) {
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+  }
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const query = useData(
-    `/live/classes?page=${page}&pageSize=12${courseId ? `&courseId=${encodeURIComponent(courseId)}` : ''}`,
+    `/live/classes?${queryString({ page, pageSize: 12, courseId, status })}`,
     true,
     15000,
   );
   const canManage = user?.permissions.some((p) => ['course.manage', 'course.admin'].includes(p));
-  useEffect(() => setPage(1), [courseId]);
   return (
     <>
       <PageTitle
@@ -113,6 +121,33 @@ export function LiveClasses() {
           <Link to={`/courses/${courseId}`}>← 返回课程</Link> · <Link to="/live">查看全部直播</Link>
         </p>
       )}
+      <div className="filter-bar live-filters">
+        <div className="live-filter-field">
+          <label htmlFor="live-course-filter">课程</label>
+          <RemoteSelect
+            id="live-course-filter"
+            endpoint="/courses"
+            labelField="title"
+            placeholder="全部课程"
+            value={courseId || undefined}
+            onChange={(value) => filter('courseId', value)}
+          />
+        </div>
+        <div className="live-filter-field">
+          <label htmlFor="live-status-filter">直播状态</label>
+          <Select
+            id="live-status-filter"
+            value={status || ''}
+            options={[
+              { value: '', label: '全部状态' },
+              { value: 'LIVE', label: '进行中' },
+              { value: 'SCHEDULED', label: '未开始' },
+              { value: 'ENDED', label: '已结束' },
+            ]}
+            onChange={(value) => filter('status', value)}
+          />
+        </div>
+      </div>
       {query.data?.provider && !query.data.provider.available && (
         <Alert type="info" showIcon message={query.data.provider.reason} style={{ marginBottom: 20 }} />
       )}
@@ -127,20 +162,25 @@ export function LiveClasses() {
               <p>{c.courseTitle}</p>
               <p>预约时间：{date(c.scheduledAt)}</p>
               <p>人数上限：{c.maxParticipants} 人</p>
-              <Link to={`/live/${c.id}`}>
-                <Button type={c.status === 'LIVE' ? 'primary' : 'default'}>
-                  {c.status === 'LIVE' ? '进入直播课堂' : '查看课堂'}
-                </Button>
-              </Link>
+              {c.status === 'ENDED' && <p className="live-ended-note">直播已结束 · 回放暂未开放</p>}
+              <RouteButton to={`/live/${c.id}`} type={c.status === 'LIVE' ? 'primary' : 'default'}>
+                {c.status === 'LIVE' ? '进入直播课堂' : '查看课堂'}
+              </RouteButton>
             </Panel>
           ))}
         </div>
-        {!query.data?.items?.length && <EmptyState description="暂无课程直播，老师预约后会显示在这里" />}
+        {!query.data?.items?.length && (
+          <EmptyState
+            description={
+              status || courseId ? '当前筛选条件下没有直播课堂' : '暂无课程直播，老师预约后会显示在这里'
+            }
+          />
+        )}
         <Pagination
           current={page}
           pageSize={12}
           total={query.data?.total || 0}
-          onChange={setPage}
+          onChange={(value) => filter('page', value > 1 ? String(value) : undefined)}
           showSizeChanger={false}
           hideOnSinglePage
         />
@@ -464,16 +504,18 @@ export function LiveClassroom() {
             description={`${c.courseTitle} · ${date(c.scheduledAt)}`}
             extra={<Tag color={c.status === 'LIVE' ? 'green' : undefined}>{statuses[c.status]}</Tag>}
           />
-          {!c.provider.available && <Alert type="info" showIcon message={c.provider.reason} />}
+          {!c.provider.available && c.status !== 'ENDED' && (
+            <Alert type="info" showIcon message={c.provider.reason} />
+          )}
           {notice && (
             <Alert type="warning" showIcon message={notice} closable onClose={() => setNotice('')} />
           )}
           {c.cleanupPending && <Alert type="warning" message="课堂已结束，媒体连接清理仍在重试。" />}
           <div className="live-room-layout">
-            <section className="live-stage" aria-label="直播画面">
+            <section className="live-stage" data-empty={!videos.length} aria-label="直播画面">
               <div className="live-stage-status">
                 <Radio size={18} />
-                <span role="status">{state}</span>
+                <span role="status">{c.status === 'ENDED' ? '已结束' : state}</span>
                 <span>
                   {c.members.filter((m) => m.online).length} / {c.maxParticipants} 人
                 </span>
@@ -499,7 +541,11 @@ export function LiveClassroom() {
                             ? '课堂尚未开始'
                             : '准备进入互动课堂'}
                     </h3>
-                    <p>进入后可观看和收听，麦克风与摄像头由你手动开启。</p>
+                    <p>
+                      {c.status === 'ENDED'
+                        ? '直播已结束 · 回放暂未开放'
+                        : '进入后可观看和收听，麦克风与摄像头由你手动开启。'}
+                    </p>
                   </div>
                 )}
               </div>
@@ -507,10 +553,10 @@ export function LiveClassroom() {
                 <AudioTrack key={t.trackSid} publication={t} muted={soundMuted} />
               ))}
               <div className="live-controls">
-                {!connected ? (
+                {!connected && (c.status !== 'ENDED' || c.provider.available) && (
                   <Button
                     aria-label="进入课堂"
-                    type="primary"
+                    type={c.status === 'ENDED' ? 'default' : 'primary'}
                     loading={busy}
                     disabled={
                       busy || c.status !== 'LIVE' || !c.provider.available || c.own?.state === 'BLOCKED'
@@ -519,7 +565,8 @@ export function LiveClassroom() {
                   >
                     进入课堂
                   </Button>
-                ) : (
+                )}
+                {connected && (
                   <>
                     <Button
                       aria-label={client?.localParticipant.isMicrophoneEnabled ? '关闭麦克风' : '开启麦克风'}
@@ -646,7 +693,7 @@ export function LiveClassroom() {
               )}
             </section>
             <aside className="live-sidebar">
-              <Panel title="课堂成员">
+              <Panel title="课堂成员" className="live-members-panel">
                 <List
                   dataSource={c.members}
                   locale={{ emptyText: '暂无成员进入课堂' }}
@@ -707,7 +754,7 @@ export function LiveClassroom() {
                   )}
                 />
               </Panel>
-              <Panel title="课堂交流">
+              <Panel title="课堂交流" className="live-chat-panel">
                 <div className="live-chat" role="log" aria-label="课堂消息">
                   {c.messages.length ? (
                     c.messages.map((m) => (

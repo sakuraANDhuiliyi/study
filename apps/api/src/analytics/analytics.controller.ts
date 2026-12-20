@@ -16,6 +16,7 @@ import { AuditService } from '../common/audit.service';
 import { CoursesController } from '../courses/courses.controller';
 import { csvCell } from '../common/utils';
 import { StudentOverviewService } from './student-overview.service';
+import { staffPerformance } from './staff-performance';
 import { analyticsReportCsv } from './analytics-report-csv';
 import type { Response } from 'express';
 @ApiTags('工作台与学习分析')
@@ -380,9 +381,9 @@ export class AnalyticsController {
       : undefined;
     const userWhere =
       a.role === 'STUDENT' ? { userId: a.id } : classUserIds ? { userId: { in: classUserIds } } : {};
-    const [courses, lessons, progress, enrollments, attempts, submissions, practice, mistakes] =
+    const [courses, lessons, progress, scopeEnrollments, attempts, submissions, scopePractice, mistakes] =
       await Promise.all([
-        this.db.course.findMany({ where: { id: { in: ids } } }),
+        this.db.course.findMany({ where: { id: { in: ids } }, orderBy: [{ title: 'asc' }, { id: 'asc' }] }),
         this.db.lesson.findMany({
           where: { courseId: { in: ids }, OR: [{ opensAt: null }, { opensAt: { lte: new Date() } }] },
         }),
@@ -391,7 +392,9 @@ export class AnalyticsController {
         this.db.examAttempt.findMany({
           where: {
             ...userWhere,
+            submittedAt: { not: null },
             exam: {
+              organizationId: a.organizationId,
               courseId: { in: ids },
               status: 'published',
               scoreReleaseAt: { lte: new Date() },
@@ -406,14 +409,15 @@ export class AnalyticsController {
             userId: true,
             scoreCents: true,
             submittedAt: true,
-            exam: { select: { title: true, totalCents: true, passCents: true } },
+            exam: { select: { courseId: true, title: true, totalCents: true, passCents: true } },
           },
-          orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+          orderBy: [{ submittedAt: 'asc' }, { number: 'asc' }, { id: 'asc' }],
         }),
         this.db.assignmentSubmission.findMany({
           where: {
             ...userWhere,
             assignment: {
+              organizationId: a.organizationId,
               courseId: { in: ids },
               status: 'published',
               ...(a.role === 'STUDENT' ? { audience: { some: { userId: a.id } } } : {}),
@@ -427,13 +431,17 @@ export class AnalyticsController {
             userId: true,
             scoreCents: true,
             submittedAt: true,
-            assignment: { select: { title: true, totalCents: true } },
+            assignment: { select: { courseId: true, title: true, totalCents: true } },
           },
-          orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+          orderBy: [{ submittedAt: 'asc' }, { version: 'asc' }, { id: 'asc' }],
         }),
         this.db.practiceAnswer.findMany({
-          where: { session: { courseId: { in: ids }, ...userWhere } },
-          select: { questionVersionId: true, correct: true },
+          where: { session: { organizationId: a.organizationId, courseId: { in: ids }, ...userWhere } },
+          select: {
+            questionVersionId: true,
+            correct: true,
+            session: { select: { courseId: true, userId: true } },
+          },
         }),
         this.db.mistakeRecord.findMany({
           where: { courseId: { in: ids }, ...userWhere, mastered: false },
@@ -441,25 +449,55 @@ export class AnalyticsController {
           take: 10,
         }),
       ]);
+    const staff = a.role !== 'STUDENT';
+    const users = staff
+      ? await this.db.user.findMany({
+          where: {
+            id: { in: [...new Set(scopeEnrollments.map((e) => e.userId))] },
+            organizationId: a.organizationId,
+          },
+          select: { id: true, name: true },
+        })
+      : [];
+    const sameOrg = new Set(users.map((u) => u.id));
+    const enrollments = staff ? scopeEnrollments.filter((e) => sameOrg.has(e.userId)) : scopeEnrollments;
+    const roster = new Set(enrollments.map((e) => JSON.stringify([e.courseId, e.userId])));
+    const inRoster = (courseId: string, userId: string) =>
+      !staff || roster.has(JSON.stringify([courseId, userId]));
+    const practice = scopePractice.filter((p) => inRoster(p.session.courseId, p.session.userId));
     // Latest valid released attempt/submission per person+task. Pending and absent states never become zero.
     const latest = new Map<
       string,
-      { name: string; score: number; date: Date; userId: string; pass: boolean }
+      { courseId: string; name: string; score: number; date: Date; userId: string; pass: boolean }
     >();
     for (const x of attempts)
-      if (x.scoreCents !== null && x.exam.totalCents > 0)
+      if (
+        inRoster(x.exam.courseId, x.userId) &&
+        x.scoreCents !== null &&
+        x.exam.totalCents > 0 &&
+        x.scoreCents >= 0 &&
+        x.scoreCents <= x.exam.totalCents
+      )
         latest.set(`exam:${x.examId}:${x.userId}`, {
           name: x.exam.title,
-          score: (x.scoreCents / x.exam.totalCents) * 100,
+          courseId: x.exam.courseId,
+          score: (x.scoreCents * 100) / x.exam.totalCents,
           date: x.submittedAt!,
           userId: x.userId,
           pass: x.scoreCents >= x.exam.passCents,
         });
     for (const x of submissions)
-      if (x.scoreCents !== null && x.assignment.totalCents > 0)
+      if (
+        inRoster(x.assignment.courseId, x.userId) &&
+        x.scoreCents !== null &&
+        x.assignment.totalCents > 0 &&
+        x.scoreCents >= 0 &&
+        x.scoreCents <= x.assignment.totalCents
+      )
         latest.set(`assignment:${x.assignmentId}:${x.userId}`, {
           name: x.assignment.title,
-          score: (x.scoreCents / x.assignment.totalCents) * 100,
+          courseId: x.assignment.courseId,
+          score: (x.scoreCents * 100) / x.assignment.totalCents,
           date: x.submittedAt,
           userId: x.userId,
           pass: x.scoreCents / x.assignment.totalCents >= 0.6,
@@ -517,13 +555,6 @@ export class AnalyticsController {
       ).length;
       return { name: c.title, completed, total, percent: total ? Math.round((completed / total) * 100) : 0 };
     });
-    const users =
-      a.role === 'STUDENT'
-        ? []
-        : await this.db.user.findMany({
-            where: { id: { in: [...new Set(enrollments.map((e) => e.userId))] } },
-            select: { id: true, name: true },
-          });
     const students = users
       .map((u) => {
         const userCourses = enrollments.filter((e) => e.userId === u.id).map((e) => e.courseId);
@@ -584,38 +615,45 @@ export class AnalyticsController {
         accuracy: Math.round((correct / total) * 100),
       };
     });
-    const classMembers =
-      a.role === 'STUDENT'
-        ? []
-        : await this.db.classMember.findMany({
-            where: {
-              userId: { in: users.map((u) => u.id) },
-              active: true,
-              ...(q.classId ? { classId: q.classId } : {}),
-            },
-          });
-    const classes = await this.db.class.findMany({
-      where: { id: { in: classMembers.map((c) => c.classId) }, organizationId: a.organizationId },
-    });
-    const classComparison = classes.map((c) => {
-      const members = classMembers.filter((m) => m.classId === c.id).map((m) => m.userId),
-        related = students.filter((s) => members.includes(s.id)),
-        completed = related.reduce((sum, s) => sum + s.completed, 0),
-        total = related.reduce((sum, s) => sum + s.total, 0),
-        grades = scores.filter((s) => members.includes(s.userId));
-      return {
-        id: c.id,
-        name: c.name,
-        studentCount: related.length,
-        completed,
-        total,
-        percent: total ? Math.round((completed / total) * 100) : 0,
-        averageScore: grades.length
-          ? Math.round((grades.reduce((sum, g) => sum + g.score, 0) / grades.length) * 10) / 10
-          : null,
-        scoreCount: grades.length,
-      };
-    });
+    const courseClasses = staff
+      ? await this.db.courseClass.findMany({
+          where: { courseId: { in: ids }, ...(q.classId ? { classId: q.classId } : {}) },
+          select: { courseId: true, classId: true },
+        })
+      : [];
+    const classes = courseClasses.length
+      ? await this.db.class.findMany({
+          where: {
+            id: { in: [...new Set(courseClasses.map((c) => c.classId))] },
+            organizationId: a.organizationId,
+          },
+          select: { id: true, name: true },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        })
+      : [];
+    const classMembers = classes.length
+      ? await this.db.classMember.findMany({
+          where: {
+            classId: { in: classes.map((c) => c.id) },
+            userId: { in: users.map((u) => u.id) },
+            active: true,
+          },
+          select: { classId: true, userId: true },
+        })
+      : [];
+    const comparisons = staff
+      ? staffPerformance({
+          courses,
+          classes,
+          courseClasses,
+          classMembers,
+          enrollments,
+          scores,
+          practice,
+          lessons,
+          progress,
+        })
+      : { classComparison: [] };
     const suggestions = users.flatMap((u) => {
       const count = overdue.get(u.id) || 0,
         grades = scores.filter((s) => s.userId === u.id).slice(-3);
@@ -631,7 +669,7 @@ export class AnalyticsController {
         scores.length > 0 || eligiblePractice.length > 0 || (a.role !== 'STUDENT' && expectedSubmissions > 0),
       taskSummary,
       questionStats,
-      classComparison,
+      ...comparisons,
       suggestions,
       metrics: [
         {

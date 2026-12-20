@@ -7,8 +7,8 @@
 .forum-replies,
 .forum-reply-form {
   padding: 24px;
-  background: #fff;
-  border: 1px solid var(--border, #e4e9f0);
+  background: var(--ui-surface);
+  border: 1px solid var(--border, light-dark(#e4e9f0, var(--ui-border-light)));
   border-radius: 16px;
   margin-bottom: 20px;
   min-width: 0;
@@ -27,14 +27,23 @@
 }
 .forum-feed-heading p,
 .forum-reply-form p {
-  color: #64748b;
+  color: var(--ui-muted);
   margin: 0 0 16px;
 }
 .forum-filters {
   display: grid;
-  grid-template-columns: 1.4fr 0.7fr 1fr;
+  grid-template-columns: minmax(150px, 1.7fr) minmax(90px, 0.9fr) minmax(110px, 1.3fr) minmax(
+      108px,
+      1fr
+    ) minmax(88px, 0.8fr);
   gap: 10px;
   margin-bottom: 14px;
+}
+.forum-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 .forum-filters > * {
   min-width: 0;
@@ -42,7 +51,7 @@
 .forum-post-list article,
 .forum-replies article {
   padding: 20px 0;
-  border-bottom: 1px solid #e8edf3;
+  border-bottom: 1px solid var(--ui-border-light);
   min-width: 0;
 }
 .forum-post-list h3 {
@@ -66,7 +75,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px 18px;
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 12px;
   align-items: center;
   overflow-wrap: anywhere;
@@ -77,7 +86,7 @@
   gap: 5px;
 }
 .forum-excerpt {
-  color: #64748b;
+  color: var(--ui-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 10px 0;
@@ -144,6 +153,14 @@
 .forum-replies .ant-pagination {
   margin-top: 20px;
 }
+@media (max-width: 1090px) {
+  .forum-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .forum-filters > .ant-input-search {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 680px) {
   .forum-feed,
   .forum-topic,
@@ -153,9 +170,6 @@
   }
   .forum-feed-heading {
     flex-wrap: wrap;
-  }
-  .forum-filters {
-    grid-template-columns: 1fr;
   }
   .forum-topic h1 {
     font-size: 22px;

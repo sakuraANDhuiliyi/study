@@ -105,6 +105,70 @@ test('Analytics filters the selected class roster consistently in details, stati
       releasedAt: new Date(Date.now() - 1000),
     })),
   });
+  const past = new Date(Date.now() - 60000);
+  const future = new Date(Date.now() + 3600000);
+  // Invalid or older versions must never replace a valid released mark or create extra samples.
+  await db.assignmentSubmission.createMany({
+    data: [
+      { version: 2, gradingStatus: 'pending', releasedAt: past },
+      { version: 3, gradingStatus: 'graded', releasedAt: null },
+      { version: 4, gradingStatus: 'graded', releasedAt: future },
+      { version: 5, gradingStatus: 'graded', releasedAt: past, status: 'returned' },
+    ].map((v) => ({
+      assignmentId: task.id,
+      userId: 'u-student2',
+      idempotencyKey: suffix + v.version,
+      answers: {},
+      attachmentIds: [],
+      late: false,
+      scoreCents: 0,
+      ...v,
+    })),
+  });
+  const exam = await db.exam.create({
+    data: {
+      organizationId: 'org-demo',
+      courseId: course.id,
+      creatorId: teacherUser.id,
+      title: '百分制边界',
+      status: 'published',
+      startsAt: new Date(past.getTime() - 3600000),
+      endsAt: past,
+      entryClosesAt: past,
+      durationMinutes: 60,
+      passCents: 1800,
+      totalCents: 2000,
+      scoreReleaseAt: past,
+      graderIds: [teacherUser.id],
+      audience: { create: [{ userId: 'u-student' }, { userId: 'u-student2' }] },
+    },
+  });
+  await db.examAttempt.createMany({
+    data: [
+      { number: 1, scoreCents: 1000, submittedAt: past },
+      { number: 2, scoreCents: 1200 },
+      { number: 3, scoreCents: 2000, gradingStatus: 'pending' },
+      { number: 4, scoreCents: 2000, releaseStatus: 'hidden' },
+      { number: 5, scoreCents: 2000, status: 'in_progress' },
+    ].map((v) => ({
+      examId: exam.id,
+      userId: 'u-student2',
+      status: 'submitted',
+      gradingStatus: 'graded',
+      releaseStatus: 'released',
+      submittedAt: new Date(),
+      // Keep the active attempt open while the real timeout worker runs.
+      deadlineAt: v.status === 'in_progress' ? future : past,
+      questionOrder: [],
+      optionOrder: {},
+      flags: [],
+      ...v,
+    })),
+  });
+  const unrelatedClass = await db.class.create({
+    data: { organizationId: 'org-demo', grade: '其他', name: suffix + '非关联班级' },
+  });
+  await db.classMember.create({ data: { classId: unrelatedClass.id, userId: 'u-student2' } });
   const teacher = await login(teacherUser.username);
   const path = `/analytics?courseId=${course.id}&classId=${classes[0].id}`;
   const report = await (await teacher.get(path)).json();
@@ -123,7 +187,54 @@ test('Analytics filters the selected class roster consistently in details, stati
     report.classComparison.map((x: any) => x.id),
     [classes[0].id],
   );
+  assert.deepEqual(
+    report.scoreBands.map((b: any) => [b.count, b.share]),
+    [
+      [1, 100],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ],
+  );
+  const whole = await (await teacher.get(`/analytics?courseId=${course.id}`)).json();
+  assert.deepEqual(
+    whole.courseComparison.map((r: any) => [
+      r.id,
+      r.studentCount,
+      r.scoreCount,
+      r.averageScore,
+      r.passRate,
+      r.excellentRate,
+      r.practiceAccuracy,
+    ]),
+    [[course.id, 2, 3, 66.7, 66.7, 33.3, null]],
+  );
+  assert.deepEqual(
+    whole.scoreBands.map((b: any) => b.count),
+    [1, 1, 0, 0, 1],
+  );
+  assert.equal(whole.classComparison.find((r: any) => r.id === classes[1].id).averageScore, 75);
+  assert.ok(!whole.classComparison.some((r: any) => r.id === unrelatedClass.id));
+  assert.equal((await teacher.request('/analytics?courseId=course-math')).status, 403);
+  const noTerm = await (await teacher.get(`/analytics?courseId=${course.id}&termId=${suffix}`)).json();
+  assert.deepEqual(noTerm.courseComparison, []);
+  assert.deepEqual(noTerm.classComparison, []);
+  assert.ok(noTerm.scoreBands.every((b: any) => b.count === 0 && b.share === null));
+  await db.enrollment.update({
+    where: { courseId_userId: { courseId: course.id, userId: 'u-student2' } },
+    data: { active: false },
+  });
+  const removed = await (await teacher.get(`/analytics?courseId=${course.id}`)).json();
+  assert.equal(removed.courseComparison[0].scoreCount, 1);
+  assert.equal(removed.courseComparison[0].studentCount, 1);
+  await db.enrollment.update({
+    where: { courseId_userId: { courseId: course.id, userId: 'u-student2' } },
+    data: { active: true },
+  });
   const empty = await (await teacher.get(`/analytics?courseId=${course.id}&classId=${classes[2].id}`)).json();
+  assert.equal(empty.classComparison[0].studentCount, 0);
+  assert.equal(empty.classComparison[0].averageScore, null);
   assert.equal(empty.students.length, 0);
   assert.equal(empty.scoreTrend.length, 0);
   assert.equal(empty.taskSummary.expectedSubmissions, 0);
@@ -131,6 +242,9 @@ test('Analytics filters the selected class roster consistently in details, stati
   const reportPath = path.replace('/analytics?', '/analytics/export?format=report&');
   assert.equal((await teacher.request(reportPath)).status, 403);
   const student = await login('student');
+  const studentReport = await (await student.get(`/analytics?courseId=${course.id}`)).json();
+  assert.ok(!('scoreBands' in studentReport) && !('courseComparison' in studentReport));
+  assert.deepEqual(studentReport.classComparison, []);
   const own = await student.get(`/analytics/export?format=report&courseId=${course.id}`);
   const bytes = Buffer.from(await own.arrayBuffer());
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
@@ -165,6 +279,55 @@ test('Analytics filters the selected class roster consistently in details, stati
     await db.sensitiveGrant.delete({ where: { id: grant.id } });
   }
   assert.equal((await teacher.request(reportPath)).status, 403);
+  const newAdmin = (organizationId: string) =>
+    db.user.create({
+      data: {
+        organizationId,
+        username: 'stats-admin-' + randomUUID(),
+        name: '分析管理员',
+        passwordHash: teacherUser.passwordHash,
+        roles: { create: { roleId: 'ADMIN' } },
+      },
+    });
+  const otherOrg = await db.organization.create({ data: { name: '隔离院校-' + suffix } });
+  const foreignClass = await db.class.create({
+    data: { organizationId: otherOrg.id, grade: '一', name: '其他院校班级' },
+  });
+  const outsider = await newAdmin(otherOrg.id);
+  const adminUser = await newAdmin('org-demo');
+  const admin = await login(adminUser.username);
+  const otherAdmin = await login(outsider.username);
+  assert.equal((await otherAdmin.request(path)).status, 404);
+  assert.equal((await teacher.request('/analytics?classId=' + foreignClass.id)).status, 403);
+  const sensitive = await db.sensitiveGrant.create({
+    data: {
+      userId: adminUser.id,
+      organizationId: 'org-demo',
+      grantedBy: 'u-super',
+      permissionId: 'analysis.sensitive',
+      expiresAt: past,
+      reason: '隔离库成绩对比授权验收',
+    },
+  });
+  async function expectRedacted() {
+    const limited = await (await admin.get(path)).json();
+    for (const field of ['scoreBands', 'courseComparison', 'classComparison']) assert.ok(!(field in limited));
+    assert.deepEqual(limited.distribution, []);
+  }
+  await expectRedacted();
+  await db.sensitiveGrant.update({ where: { id: sensitive.id }, data: { expiresAt: future } });
+  const authorized = await (await admin.get(path)).json();
+  assert.deepEqual(authorized.courseComparison, report.courseComparison);
+  assert.deepEqual(authorized.scoreBands, report.scoreBands);
+  assert.ok(await db.auditLog.count({ where: { userId: adminUser.id, action: 'analysis.sensitive.read' } }));
+  await db.sensitiveGrant.delete({ where: { id: sensitive.id } });
+  await expectRedacted();
+  await db.teachingAssignment.update({
+    where: { courseId_userId: { courseId: course.id, userId: teacherUser.id } },
+    data: { active: false },
+  });
+  assert.equal((await teacher.request(path)).status, 403);
+  assert.deepEqual((await (await teacher.get('/analytics')).json()).courseComparison, []);
 });
 
 test('Dashboard upcoming tasks are not hidden behind more than 100 expired tasks', async () => {

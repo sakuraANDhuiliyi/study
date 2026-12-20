@@ -53,7 +53,7 @@ const configSchema = z
     webSearch: z
       .object({
         enabled: z.boolean().default(true),
-        provider: z.enum(['openai', 'tavily']).default('tavily'),
+        provider: z.enum(['deepseek', 'openai', 'tavily']).default('deepseek'),
         model: model.default('gpt-4.1-mini'),
         maxResults: z.number().int().min(1).max(10).default(6),
         allowedDomains: z
@@ -149,7 +149,9 @@ export class AiConfiguration {
               ? '联网搜索已由管理员关闭'
               : c.webSearch.provider === 'tavily'
                 ? '请管理员填写config.yaml中的webSearch.tavily.apiKey'
-                : '联网搜索需要配置可使用web_search的AI服务',
+                : c.webSearch.provider === 'deepseek'
+                  ? 'DeepSeek联网搜索需要启用ai并填写config.yaml中的ai.apiKey'
+                  : '联网搜索需要配置可使用web_search的AI服务',
         },
         model: c.ai.model,
         searchProvider: c.webSearch.provider,

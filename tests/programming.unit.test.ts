@@ -14,6 +14,7 @@ import {
   programmingFilePath,
   programmingFilesSchema,
   programmingCreateInput,
+  programmingListQuery,
   programmingUpdateInput,
   programmingVersionInput,
   programmingRestoreInput,
@@ -25,6 +26,17 @@ import {
 } from '../apps/api/src/programming/programming.schemas';
 
 const entry = { path: 'index.html', content: '<!doctype html><html><body>学习编程</body></html>' };
+test('项目名称搜索保留文字和空格处理，分页默认值、输入长度及字段白名单不变', () => {
+  assert.deepEqual(programmingListQuery.parse({}), { page: 1, pageSize: 12 });
+  assert.deepEqual(programmingListQuery.parse({ page: '2', search: '  课_堂%  ' }), {
+    page: 2,
+    pageSize: 12,
+    search: '课_堂%',
+  });
+  assert.equal(programmingListQuery.safeParse({ search: 'a'.repeat(161) }).success, false);
+  assert.equal(programmingListQuery.safeParse({ search: ['a', 'b'] }).success, false);
+  assert.equal(programmingListQuery.safeParse({ userId: 'another-user' }).success, false);
+});
 const modelResult = () => ({
   summary: '增加按钮交互',
   plan: ['监听点击事件'],

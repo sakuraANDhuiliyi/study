@@ -1,4 +1,6 @@
 import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
+import { SquareCode } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 import type { LearningModule } from './types';
 
 export function formValues(module: LearningModule, values: Record<string, unknown>) {
@@ -13,6 +15,19 @@ export function formValues(module: LearningModule, values: Record<string, unknow
       ];
     }),
   );
+}
+
+function runSqlShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (
+    event.key !== 'Enter' ||
+    !(event.metaKey || event.ctrlKey) ||
+    event.altKey ||
+    event.shiftKey ||
+    event.nativeEvent.isComposing
+  )
+    return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.form?.requestSubmit();
 }
 
 export function ModuleFields({ module }: { module: LearningModule }) {
@@ -43,49 +58,76 @@ export function ModuleFields({ module }: { module: LearningModule }) {
     );
   return (
     <div className="academic-fields">
-      {module.fields.map((field) => (
-        <Form.Item
-          key={field.key}
-          name={field.key}
-          label={field.label}
-          extra={field.help}
-          valuePropName={field.type === 'checkbox' ? 'checked' : 'value'}
-          rules={
-            field.type === 'checkbox' ? [] : [{ required: field.required, message: `请填写${field.label}` }]
-          }
-          className={['textarea', 'matrix', 'json'].includes(field.type) ? 'academic-field-wide' : undefined}
-        >
-          {field.type === 'number' ? (
-            <InputNumber
-              aria-label={field.label}
-              min={field.min}
-              max={field.max}
-              step={field.step}
-              style={{ width: '100%' }}
-              placeholder={field.placeholder}
-            />
-          ) : field.type === 'select' ? (
-            <Select
-              aria-label={field.label}
-              options={field.options}
-              placeholder={field.placeholder || '请选择'}
-            />
-          ) : field.type === 'checkbox' ? (
-            <Checkbox>{field.placeholder || field.label}</Checkbox>
-          ) : ['textarea', 'matrix', 'json'].includes(field.type) ? (
-            <Input.TextArea
-              aria-label={field.label}
-              rows={field.type === 'textarea' ? 7 : 5}
-              maxLength={50000}
-              placeholder={field.placeholder}
-              spellCheck={false}
-              className={field.type !== 'textarea' ? 'academic-code-input' : undefined}
-            />
-          ) : (
-            <Input aria-label={field.label} placeholder={field.placeholder} maxLength={field.max || 1000} />
-          )}
-        </Form.Item>
-      ))}
+      {module.fields.map((field) => {
+        const sqlQuery = module.kind === 'sql' && field.type === 'textarea' && field.key === 'query';
+        return (
+          <Form.Item
+            key={field.key}
+            name={field.key}
+            label={
+              sqlQuery ? (
+                <span className="sql-editor-label">
+                  <SquareCode size={15} aria-hidden /> {field.label}
+                  <kbd title="运行并保存结果">⌘Enter / Ctrl+Enter 运行</kbd>
+                </span>
+              ) : (
+                field.label
+              )
+            }
+            extra={field.help}
+            valuePropName={field.type === 'checkbox' ? 'checked' : 'value'}
+            rules={
+              field.type === 'checkbox' ? [] : [{ required: field.required, message: `请填写${field.label}` }]
+            }
+            className={
+              sqlQuery
+                ? 'academic-field-wide sql-query-field'
+                : ['textarea', 'matrix', 'json'].includes(field.type)
+                  ? 'academic-field-wide'
+                  : undefined
+            }
+          >
+            {field.type === 'number' ? (
+              <InputNumber
+                aria-label={field.label}
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                style={{ width: '100%' }}
+                placeholder={field.placeholder}
+              />
+            ) : field.type === 'select' ? (
+              <Select
+                aria-label={field.label}
+                options={field.options}
+                classNames={module.kind === 'sql' ? { popup: { root: 'sql-task-options' } } : undefined}
+                placeholder={field.placeholder || '请选择'}
+              />
+            ) : field.type === 'checkbox' ? (
+              <Checkbox>{field.placeholder || field.label}</Checkbox>
+            ) : ['textarea', 'matrix', 'json'].includes(field.type) ? (
+              <Input.TextArea
+                aria-label={field.label}
+                rows={field.type === 'textarea' && !sqlQuery ? 7 : 5}
+                maxLength={sqlQuery ? 4000 : 50000}
+                aria-keyshortcuts={sqlQuery ? 'Meta+Enter Control+Enter' : undefined}
+                onKeyDown={sqlQuery ? runSqlShortcut : undefined}
+                placeholder={field.placeholder}
+                spellCheck={false}
+                className={
+                  sqlQuery
+                    ? 'sql-editor-input'
+                    : field.type !== 'textarea'
+                      ? 'academic-code-input'
+                      : undefined
+                }
+              />
+            ) : (
+              <Input aria-label={field.label} placeholder={field.placeholder} maxLength={field.max || 1000} />
+            )}
+          </Form.Item>
+        );
+      })}
     </div>
   );
 }

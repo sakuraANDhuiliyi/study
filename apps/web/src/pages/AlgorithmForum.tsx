@@ -5,6 +5,9 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query';
 import { date, queryString, send, useData } from '../api';
 import { EmptyState, PageTitle, QueryState, useUnsavedWarning } from '../components/shared';
+import { useAuth } from '../auth';
+import { navigationFor } from '../components/navigation/catalog';
+import { RouteButton } from '../components/RouteButton';
 import './algorithm-forum.css';
 type Scope = 'public' | 'organization';
 type Kind = 'question' | 'solution' | 'discussion';
@@ -206,6 +209,9 @@ function CreatePost({
   );
 }
 export function ForumFeed({ problemId, compact = false }: { problemId?: string; compact?: boolean }) {
+  const { user } = useAuth();
+  const canPractice =
+    user && navigationFor(user).some((group) => group.items.some((item) => item.path === '/algorithms'));
   const [params, setParams] = useSearchParams();
   const [localScope, setLocalScope] = useState<Scope>('public'),
     [localPage, setLocalPage] = useState(1),
@@ -215,9 +221,11 @@ export function ForumFeed({ problemId, compact = false }: { problemId?: string; 
   const selectedProblem = problemId || (compact ? undefined : params.get('problemId') || undefined);
   const q = compact ? undefined : params.get('q') || undefined;
   const kind = compact ? undefined : params.get('kind') || undefined;
+  const solved = compact ? undefined : params.get('solved') || undefined;
+  const sort = compact ? undefined : params.get('sort') || undefined;
   const status = useData<ForumStatus>('/algorithm-forum/status');
   const query = useData<Page<ForumPost>>(
-    `/algorithm-forum/posts?${queryString({ scope, page, pageSize: compact ? 8 : 20, problemId: selectedProblem, q, kind })}`,
+    `/algorithm-forum/posts?${queryString({ scope, page, pageSize: compact ? 8 : 20, problemId: selectedProblem, q, kind, solved, sort })}`,
   );
   function filter(key: string, value?: string) {
     const next = new URLSearchParams(params);
@@ -287,11 +295,43 @@ export function ForumFeed({ problemId, compact = false }: { problemId?: string; 
               options={status.data?.problems.map((p) => ({ value: p.id, label: `${p.number}. ${p.title}` }))}
               onChange={(value) => filter('problemId', value)}
             />
+            <Select
+              aria-label="解决状态"
+              value={solved || ''}
+              options={[
+                { value: '', label: '全部状态' },
+                { value: 'true', label: '已解决' },
+                { value: 'false', label: '待解决' },
+              ]}
+              onChange={(value) => filter('solved', value)}
+            />
+            <Select
+              aria-label="讨论排序"
+              value={sort || 'latest'}
+              options={[
+                { value: 'latest', label: '最新' },
+                { value: 'replies', label: '最多回复' },
+              ]}
+              onChange={(value) => filter('sort', value)}
+            />
           </div>
         )}
         <QueryState query={query}>
           {query.data?.items.length === 0 && (
-            <EmptyState description="这里还没有讨论，分享你的第一个思路吧。" />
+            <EmptyState
+              description={
+                q || solved || kind ? '没有符合当前条件的讨论' : '这里还没有讨论，分享你的第一个思路吧。'
+              }
+            >
+              <div className="forum-empty-actions">
+                {status.data?.canWrite && (
+                  <Button onClick={() => setCreate(true)} icon={<Plus size={15} />}>
+                    {q || solved || kind ? '发表新讨论' : '发表第一篇讨论'}
+                  </Button>
+                )}
+                {canPractice && <RouteButton to="/algorithms">前往算法练习</RouteButton>}
+              </div>
+            </EmptyState>
           )}
           <div className="forum-post-list">
             {query.data?.items.map((post) => (

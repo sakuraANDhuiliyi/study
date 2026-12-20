@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Tag } from 'antd';
 import { Archive, CheckCircle2, Clock3, Plus, RefreshCw, Target, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { RouteButton } from '../RouteButton';
 import { ApiError, api, send, useData } from '../../api';
 import { useAuth } from '../../auth';
 import { plannerDay } from '../../planner-time';
@@ -464,17 +464,17 @@ function GoalBoard({ modules }: { modules: ModuleSummary[] }) {
                   <p className="academic-goal-method">{goalDescription(goal.unit === '题')}</p>
                   <div className="academic-goal-actions">
                     {!goal.archived && (
-                      <Link
+                      <RouteButton
                         to={
                           goal.moduleId === 'algorithms'
                             ? '/algorithms'
                             : `/academics/modules/${goal.moduleId}`
                         }
+                        size="small"
+                        type="primary"
                       >
-                        <Button size="small" type="primary">
-                          继续学习
-                        </Button>
-                      </Link>
+                        继续学习
+                      </RouteButton>
                     )}
                     <Button
                       size="small"

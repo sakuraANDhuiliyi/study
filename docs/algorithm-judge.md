@@ -49,9 +49,9 @@ Judge0 worker 应放在与学习平台、数据库和密钥存储隔离的专用
 
 ### 自托管部署
 
-模板位于 `deploy/judge0/compose.yaml`、`judge0.conf.example` 和 `nginx.conf.example`，与主应用 Compose 完全分开。准备专用 Linux x86_64 VM（建议至少 4 核 / 6 GiB 内存），按官方说明配置 Ubuntu 22.04、cgroup v1、Docker 和 Compose v2。官方要求的 GRUB 参数是 `systemd.unified_cgroup_hierarchy=0`，需要管理员在 VM 中审核修改、执行 `update-grub` 并重启；本项目脚本不会更改宿主启动参数。Judge0 的 server 和 worker 沿用官方 `privileged` 要求，因此 **VM 才是与业务系统之间的隔离边界**。[官方 Compose](https://github.com/judge0/judge0/blob/v1.13.1/docker-compose.yml)
+部署目录 `deploy/judge0/` 与主应用 Compose 完全分开。准备专用 Linux x86_64 VM（建议 4 核 / 8 GiB 内存），配置 Ubuntu 22.04、cgroup v1、Docker、Buildx 和 Compose v2.20 以上或 v5。Compose v5 沿用相同规范与 CLI 功能，启动检查接受这两类版本。[Compose 官方版本说明](https://docs.docker.com/compose/intro/history/)官方要求的 GRUB 参数是 `systemd.unified_cgroup_hierarchy=0`，需要管理员在 VM 中审核修改、执行 `update-grub` 并重启；本项目脚本不会更改宿主启动参数。Judge0 的 server 和 worker 沿用官方 `privileged` 要求，因此 **VM 才是与业务系统之间的隔离边界**。[官方 Compose](https://github.com/judge0/judge0/blob/v1.13.1/docker-compose.yml)
 
-在 VM 上保存本仓库的 `scripts/judge0-selfhost.mjs` 与 `deploy/judge0/` 目录，安装 Node.js 22 后执行：
+在 VM 上保存 `scripts/judge0-selfhost.mjs`、`scripts/judge0-selfhost-lib.mjs` 和整个公开的 `deploy/judge0/` 目录，安装 Node.js 22/24 后执行：
 
 ```bash
 node scripts/judge0-selfhost.mjs --check
@@ -59,11 +59,17 @@ node scripts/judge0-selfhost.mjs --init
 node scripts/judge0-selfhost.mjs --start --dedicated-vm
 ```
 
-`--check` 仅检查 Linux、架构、cgroup 与本地 Docker；拒绝连接远程 Docker。`--init` 通过系统安全随机数分别生成数据库、Redis、Rails、认证及授权令牌，写入权限 `600` 的 `deploy/judge0/judge0.conf`，不输出秘密，不覆盖现有文件。将其中的 `AUTHN_TOKEN` 通过安全编辑器填写到应用 `config.yaml` 的 `judge0.apiKey`，其他部署凭证只留在判题 VM。自托管无需第三方付费 key。启动脚本不接受用户代码，只启动受审查的独立 Compose，资源配置偏离模板时拒绝启动。
+`--check` 检查 Linux、架构、cgroup、本地 Docker 和 Compose；私有文件存在时也检查其格式、权限与 UID。拒绝远程 Docker。`--init` 用系统随机数生成五组不同凭证，创建权限 `600` 的文件；在 Linux root 下同时设为官方镜像需要的 UID1000。已有配置不会被覆盖。`--start` 在专用 VM 用文件描述符锁阻止并发部署；校验私有文件后，root 可通过已检查的描述符修正所有权，保留原凭证和 `600` 权限。符号链接、硬链接、FIFO、未知字段、凭证复用、危险开关和超预算配置均拒绝。非 root 且文件所有权不符时给出修正提示。
+
+将 `AUTHN_TOKEN` 通过安全编辑器填写到应用 `config.yaml` 的 `judge0.apiKey`；其他部署凭证留在判题 VM。真实配置及其备份被 Git、应用 Docker 构建和判题镜像构建排除。判题构建上下文采用公开文件白名单，不能将私有配置复制进镜像。
+
+启动会拉取固定上游镜像并构建本地 `study-judge0-ce:1.13.1-study1`，只修补健康接口的清理身份并隐藏上游脚本的凭证导出日志；源码匹配不符时构建失败。运行用户仍为 judge0/UID1000。worker 启动登记实际版本队列，不提交程序、不伪造执行器。API 健康检查用文件内令牌访问回环端点，并核对版本及可工作队列；代理只在 API 健康后启动。只有 API、执行器和代理均就绪，脚本才报告 PASS。实际编译仍需另跑 `--smoke`。
+
+从本对话旧的独立代理迁移时，脚本只接受 `study-judge0-gateway-gateway-1` 的指定项目、服务、镜像和回环端口组合。先让新 API/worker 就绪，再切换入口；新代理启动失败时尝试恢复旧入口。其他代理不进入自动迁移，需先核对归属。现有私有配置和数据库卷沿用。升级前备份公开部署文件；不要重新生成已有令牌。
 
 模板最多两个 worker、32 个排队作业，固定禁网并关闭回调、附加文件、自定义编译选项和命令行参数；容器有 CPU、内存、进程数与日志容量上限。PostgreSQL / Redis 采用受维护的同一大版本标签，定期拉取补丁并验证；生产可以审核后固定 digest。判题数据保存在独立 `judge-data` 卷，部署机磁盘和提交历史需按组织保留策略维护，不能将它挂入学习平台数据库。
 
-Docker 网络设置 `internal: true`，API 只发布到 VM 的 `127.0.0.1:2358`。在 VM 宿主配置提供有效证书的 HTTPS 反向代理，可参考 Nginx 示例，替换域名、证书路径和学习平台后端出口 IP，只允许后端访问。代理需允许至少 8 MiB 请求体，并禁止记录认证头和请求正文。不要开放 2358 公网端口。VM / 云防火墙还应阻断判题环境到互联网和业务内网的主动连接，只放行受控的管理及 API 入站；容器内网不能替代这一层。镜像拉取由 VM Docker 守护进程进行，运行中的执行器不需要联网。
+server、worker、PostgreSQL 和 Redis 只连接 `internal: true` 网络且不发布端口。独立 Nginx 代理同时连接内部网络与入口网络，将 VM 的 `127.0.0.1:2358` 转发到内部 server；代理没有特权，以 UID101 运行，使用只读文件系统和限额 `/tmp`。全部 Nginx 临时目录放在 `/tmp`，动态解析 server 名称以适应容器重建。在 VM 宿主配置提供有效证书的 HTTPS 反向代理，可参考 Nginx 示例，替换域名、证书路径和学习平台后端出口 IP，只允许后端访问。代理需允许至少 8 MiB 请求体，并禁止记录认证头和请求正文。不要开放 2358 公网端口。VM / 云防火墙还应阻断判题环境到互联网和业务内网的主动连接，只放行受控的管理及 API 入站；容器内网不能替代这一层。镜像拉取由 VM Docker 守护进程进行，运行中的执行器不需要联网。
 
 首次 `up --wait` 只确认容器与数据库初始化，不能证明编译器或隔离正常；按下一节从应用主机完成诊断与四语言烟测，再验证 VM 的网络隔离。升级时先在备用 VM 烟测，备份判题卷后切换 YAML 地址；不要在主应用主机临时运行学生代码作为替代。
 
@@ -103,7 +109,7 @@ node scripts/check-judge0.mjs --smoke
 
 执行器检查按 `/about.version` 查找对应队列。Judge0 CE 1.13.1 的作业与 worker 队列名为 `1.13.1`；官方接口文档里的 `default` 是示例，不能硬编码为实际部署要求。其他版本或其他队列的健康 worker 不能替代当前队列。当前队列必须有未全部暂停且处于等待或执行状态的 worker，才允许四语言烟测创建作业。[实际作业队列](https://github.com/judge0/judge0/blob/v1.13.1/app/jobs/isolate_job.rb)
 
-新装 Redis 没有登记队列时，`/workers` 可以返回空数组；需要在专用 VM 核对实际注册与进程，不能直接把空数组当成可用状态。上游 1.13.1 的健康接口会清理 worker 注册，在分离容器中还需核对清理是否误用了远端身份。部署排障与用户自托管实例的四语言结果见[第二十二轮验收记录](verification/iteration-022.json)。本轮仓库修改只修正平台诊断；VM 上的独立代理、私有配置文件所有权和健康控制器兼容修补是另外执行的部署步骤，尚未整合进仓库启动模板。
+新装 Redis 没有登记队列时，`/workers` 可以返回空数组；需要在专用 VM 核对实际注册与进程，不能直接把空数组当成可用状态。上游 1.13.1 的健康接口会清理 worker 注册，在分离容器中还需核对清理是否误用了远端身份。部署排障与用户自托管实例的四语言结果见[第二十二轮验收记录](verification/iteration-022.json)。该记录对应客户端诊断修复；后续部署模板已包含上述兼容修补，新的启动模板仍须在目标 Linux VM 执行实际验收。
 
 ## 内置题解参考程序的离线验证
 

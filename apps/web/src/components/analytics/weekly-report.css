@@ -1,0 +1,317 @@
+.weekly-report {
+  display: grid;
+  gap: 18px;
+  color: var(--ui-text);
+}
+.weekly-report .panel {
+  min-width: 0;
+  margin: 0;
+}
+.weekly-report h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ui-text);
+}
+.weekly-caption,
+.weekly-period p {
+  margin: 4px 0 0;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.weekly-week-picker .ant-radio-button-wrapper {
+  min-width: 66px;
+  text-align: center;
+}
+.weekly-week-picker .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+  color: var(--ui-primary);
+  background-color: var(--ui-primary-soft);
+  border-color: var(--ui-primary);
+  font-weight: 600;
+}
+.weekly-period {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.weekly-period h2 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: clamp(17px, 2vw, 23px);
+  font-variant-numeric: tabular-nums;
+}
+.weekly-period h2 svg,
+.weekly-breakdown h2 svg {
+  color: var(--ui-primary);
+  flex-shrink: 0;
+}
+.weekly-actions,
+.weekly-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.weekly-actions {
+  max-width: 100%;
+}
+.weekly-saved {
+  font-size: 13px;
+  color: var(--ui-success-strong);
+}
+.weekly-saved a {
+  color: var(--ui-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.weekly-save-error {
+  color: var(--ui-error-strong);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.weekly-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.weekly-highlight {
+  padding: 18px 20px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow-xs);
+}
+.weekly-highlight:first-child {
+  background: var(--ui-gradient-soft);
+  border-color: var(--ui-primary-ring);
+}
+.weekly-highlight > div,
+.weekly-breakdown h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.weekly-highlight > div {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text-2);
+}
+.weekly-highlight > div svg {
+  color: var(--ui-primary);
+}
+.weekly-highlight > strong {
+  display: block;
+  font-size: 30px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.weekly-highlight small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-text-3);
+  margin-left: 5px;
+}
+.weekly-highlight p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.weekly-highlight p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.weekly-highlight p b {
+  color: var(--ui-text-2);
+  font-weight: 600;
+}
+.weekly-middle,
+.weekly-details {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.weekly-middle .panel {
+  align-self: stretch;
+}
+.weekly-rhythm-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  position: relative;
+}
+.weekly-rhythm-grid ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+.weekly-rhythm-grid li {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--ui-text-2);
+}
+.weekly-rhythm-grid small,
+.weekly-rhythm-axis,
+.weekly-activities-axis {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+.weekly-rhythm-grid li > span {
+  padding-top: 6px;
+}
+.weekly-rhythm-grid li b {
+  background: var(--ui-surface-muted);
+  margin-top: 7px;
+  padding: 5px 0;
+}
+.weekly-day-plot {
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  border-bottom: 1px solid var(--ui-border-strong);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0,
+    transparent calc(50% - 1px),
+    var(--ui-border-light) 50%
+  );
+}
+.weekly-day-plot i {
+  width: min(45%, 24px);
+  background: var(--ui-primary);
+  border-radius: 3px 3px 0 0;
+}
+.weekly-day-plot strong {
+  padding-bottom: 2px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.weekly-activities-axis {
+  position: absolute;
+  left: 0;
+  bottom: 5px;
+}
+.weekly-suggestions ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.weekly-suggestions li + li {
+  border-top: 1px solid var(--ui-border-light);
+}
+.weekly-suggestions a {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--ui-primary);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.weekly-suggestions a svg {
+  flex-shrink: 0;
+}
+.weekly-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+}
+.weekly-breakdown table {
+  margin-top: 10px;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: right;
+  font-size: 13px;
+}
+.weekly-breakdown th,
+.weekly-breakdown td {
+  padding: 8px 3px;
+  border-bottom: 1px solid var(--ui-border-light);
+  color: var(--ui-text-2);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.weekly-breakdown th:first-child {
+  text-align: left;
+  width: 28%;
+}
+.weekly-breakdown thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+.weekly-breakdown tr:last-child td,
+.weekly-breakdown tbody tr:last-child th {
+  border-bottom: 0;
+}
+@media (max-width: 900px) {
+  .weekly-middle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .weekly-report {
+    gap: 14px;
+  }
+  .weekly-highlights {
+    gap: 6px;
+  }
+  .weekly-highlight {
+    padding: 10px 8px;
+  }
+  .weekly-highlight > div {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .weekly-highlight > div svg {
+    width: 13px;
+  }
+  .weekly-highlight > strong {
+    font-size: 24px;
+  }
+  .weekly-highlight small {
+    font-size: 12px;
+    margin-left: 2px;
+  }
+  .weekly-highlight p {
+    display: grid;
+    gap: 1px;
+  }
+  .weekly-middle,
+  .weekly-details {
+    gap: 14px;
+  }
+  .weekly-period p {
+    font-size: 12px;
+  }
+}
+
+.weekly-method {
+  color: var(--ui-text-3);
+  font-size: 13px;
+  line-height: 1.75;
+}
+.weekly-method summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+}
+.weekly-method ul {
+  padding-left: 20px;
+}
+.weekly-breakdown table {
+  position: relative;
+}

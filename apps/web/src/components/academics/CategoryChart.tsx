@@ -1,5 +1,5 @@
 import { Alert } from 'antd';
-import { Chart } from '../shared';
+import { Chart, useChartTheme } from '../shared';
 import type { LearningResult } from './types';
 
 type CategoryChartData = NonNullable<LearningResult['categoryChart']>;
@@ -31,6 +31,7 @@ function validChart(value: unknown): value is CategoryChartData {
 }
 
 export function CategoryChart({ value }: { value: unknown }) {
+  const chartTheme = useChartTheme();
   if (!validChart(value))
     return (
       <Alert
@@ -48,7 +49,7 @@ export function CategoryChart({ value }: { value: unknown }) {
         label={`${value.title}，分组柱状图；类别：${value.categories.join('、')}；系列：${value.series.map((series) => series.name).join('、')}${value.yAxisLabel ? `；纵轴：${value.yAxisLabel}` : ''}`}
         option={{
           animation: false,
-          color: ['#206bc4', '#c27b13', '#50865b', '#8266b4'],
+          color: [chartTheme.color[0], chartTheme.color[2], chartTheme.color[3], chartTheme.color[1]],
           tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },

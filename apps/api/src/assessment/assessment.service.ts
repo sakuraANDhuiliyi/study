@@ -118,9 +118,12 @@ export class AssessmentService {
   async questionCollection(
     actor: Actor,
     type: 'mistakes' | 'favorites',
-    query: z.infer<typeof schema.listSchema>,
+    query: z.infer<typeof schema.mistakeListSchema>,
   ) {
     return this.practiceService.questionCollection(actor, type, query);
+  }
+  mistakeMaterial(actor: Actor, query: z.infer<typeof schema.mistakeMaterialQuery>) {
+    return this.practiceService.mistakeMaterial(actor, query);
   }
   async favorite(actor: Actor, id: string, favorite: boolean) {
     return this.practiceService.favorite(actor, id, favorite);
@@ -128,7 +131,7 @@ export class AssessmentService {
   async masterMistake(actor: Actor, id: string, mastered: boolean) {
     return this.practiceService.masterMistake(actor, id, mastered);
   }
-  async exams(actor: Actor, query: z.infer<typeof schema.listSchema>) {
+  async exams(actor: Actor, query: z.infer<typeof schema.examListSchema>) {
     return this.examsService.exams(actor, query);
   }
   async createExam(actor: Actor, input: z.infer<typeof schema.examSchema>) {

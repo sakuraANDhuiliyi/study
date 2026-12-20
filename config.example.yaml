@@ -30,15 +30,11 @@ ai:
 
 webSearch:
   enabled: true
-  # 搜索使用独立的Tavily密钥，不复用DeepSeek密钥。
-  provider: tavily
+  # 复用上方 ai.baseUrl 和 ai.apiKey，调用 DeepSeek 官方联网搜索接口。
+  provider: deepseek
   maxResults: 6
   # 可选：仅搜索这些站点及子域，例如 [openstax.org, khanacademy.org]
   allowedDomains: []
-  tavily:
-    baseUrl: https://api.tavily.com
-    # 在这里填写Tavily密钥。
-    apiKey: ''
 
 limits:
   # 每人每日（北京时间）的错题分析、教师出题、搜索、来源下载尝试总数；失败也计入。

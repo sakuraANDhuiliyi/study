@@ -7,7 +7,14 @@ const overview = (page: Page) => page.getByRole('region', { name: '学生学习�
 const actions = (page: Page) => page.getByRole('region', { name: '我的学习行动清单', exact: true });
 const metric = (page: Page, label: string) =>
   overview(page).getByRole('link', { name: `查看${label}`, exact: true });
-type Gate = { seen: () => void; wait: Promise<void>; done: () => void; marker: boolean };
+type Gate = {
+  seen: () => void;
+  wait: Promise<void>;
+  done: () => void;
+  marker: boolean;
+  status: number;
+  scope: 'next' | 'until-release';
+};
 type Call = { path: string; method: string; csrf?: string; body?: any };
 
 async function fixture(
@@ -38,8 +45,8 @@ async function fixture(
         : ['course.admin', 'users.manage', 'org.manage', 'audit.read', 'analytics.view', 'settings.org'];
   let permissions = options.permissions ?? rolePermissions(role);
   let roles = ['STUDENT', 'TEACHER', 'ADMIN'];
-  let readStatus = options.initialStatus ?? 200,
-    actionStatus = options.actionStatus ?? 200;
+  let serviceStatus = options.initialStatus ?? 200;
+  let nextReadStatus: number | undefined;
   let heldRead: Gate | null = null,
     markerNext = false,
     completed = false;
@@ -297,10 +304,10 @@ async function fixture(
     if (path === '/api/academics/goals') return json(route, { items: [] });
     if (path === '/api/dashboard') {
       const held = heldRead,
-        status = readStatus,
+        status = held?.status ?? nextReadStatus ?? serviceStatus,
         data = response(held?.marker || markerNext);
-      heldRead = null;
-      readStatus = 200;
+      if (held?.scope !== 'until-release') heldRead = null;
+      nextReadStatus = undefined;
       markerNext = false;
       if (held) {
         held.seen();
@@ -328,8 +335,7 @@ async function fixture(
           items.filter((item) => item.bucket === key).length,
         ]),
       );
-      const status = actionStatus;
-      actionStatus = 200;
+      const status = options.actionStatus ?? 200;
       return json(
         route,
         status === 200
@@ -365,12 +371,15 @@ async function fixture(
     errors,
     token,
     failRead(status: number) {
-      readStatus = status;
+      nextReadStatus = status;
+    },
+    setOverviewStatus(status: number) {
+      serviceStatus = status;
     },
     markNextBody() {
       markerNext = true;
     },
-    holdRead(status = 200, marker = false) {
+    holdRead(status = 200, marker = false, scope: Gate['scope'] = 'next') {
       let seen!: () => void, release!: () => void, done!: () => void;
       const started = new Promise<void>((resolve) => {
         seen = resolve;
@@ -381,9 +390,16 @@ async function fixture(
       const handled = new Promise<void>((resolve) => {
         done = resolve;
       });
-      heldRead = { seen, wait, done, marker };
-      readStatus = status;
-      return { started, release, handled };
+      const gate = { seen, wait, done, marker, status, scope };
+      heldRead = gate;
+      return {
+        started,
+        release() {
+          if (heldRead === gate) heldRead = null;
+          release();
+        },
+        handled,
+      };
     },
     permissions(value: string[]) {
       permissions = value;
@@ -471,8 +487,16 @@ test('可选metadata缺失仍渲染原metrics，成功零值不替换成未知',
 });
 
 test('旧概览首次慢读不阻止个人行动CAS请求和完成界面', async ({ page }) => {
-  const state = await fixture(page),
-    held = state.holdRead();
+  const nestingWarnings: string[] = [];
+  page.on('console', (entry) => {
+    if (
+      /validateDOMNesting|cannot (?:be a descendant|appear as a descendant|be a child) of/i.test(entry.text())
+    )
+      nestingWarnings.push(entry.text());
+  });
+  const state = await fixture(page);
+  // A remounted subscriber must see the same pending service as the canceled subscriber.
+  const held = state.holdRead(200, false, 'until-release');
   await open(page);
   await held.started;
   await expect(overview(page).getByRole('status', { name: '学习概览加载状态' })).toBeVisible();
@@ -489,6 +513,7 @@ test('旧概览首次慢读不阻止个人行动CAS请求和完成界面', async
   held.release();
   await held.handled;
   await expect(metric(page, '当前待交作业').locator('strong')).toHaveText('503');
+  expect(nestingWarnings).toEqual([]);
 });
 
 test('旧概览首次500不隐藏行动清单和完成操作，恢复后正常显示', async ({ page }) => {
@@ -498,6 +523,7 @@ test('旧概览首次500不隐藏行动清单和完成操作，恢复后正常�
   await expect(metric(page, '当前待交作业')).toHaveCount(0);
   await actions(page).getByRole('button', { name: '标为完成 整理错题笔记', exact: true }).click();
   await expect(actions(page).getByTestId('learning-action-personal-personal')).toHaveCount(0);
+  state.setOverviewStatus(200);
   await overview(page).getByRole('button', { name: '重试加载学习概览' }).click();
   await expect(metric(page, '当前待交作业').locator('strong')).toHaveText('503');
   expect(state.errors).toEqual([]);
@@ -529,13 +555,16 @@ test('403立即撤回课程/公告/指标，普通500不能恢复，相同body�
   const state = await fixture(page);
   await open(page);
   await expect(metric(page, '当前待交作业').locator('strong')).toHaveText('503');
+  const dashboard = page.getByRole('main');
+  await expect(dashboard).toContainText('甲公告');
+  await expect(dashboard).toContainText('甲动态');
   state.failRead(403);
   await overview(page).getByRole('button', { name: '刷新学习概览' }).click();
   await expect(overview(page)).toContainText('无权查看学习概览');
   await expect(overview(page).getByRole('link')).toHaveCount(0);
   await expect(overview(page)).not.toContainText('甲课程');
-  await expect(overview(page)).not.toContainText('甲公告');
-  await expect(overview(page)).not.toContainText('甲动态');
+  await expect(dashboard).not.toContainText('甲公告');
+  await expect(dashboard).not.toContainText('甲动态');
   await expect(actions(page)).toBeVisible();
   state.failRead(500);
   const failed = page.waitForResponse(
@@ -557,12 +586,13 @@ test('403标记跨卸载保留，回到概览的旧缓存不先泄露，500仍�
   await overview(page).getByRole('button', { name: '刷新学习概览' }).click();
   await expect(overview(page).getByRole('link')).toHaveCount(0);
   await away(page);
-  const held = state.holdRead(500);
+  const held = state.holdRead(500, false, 'until-release');
   await back(page);
   await held.started;
   await expect(overview(page).getByRole('link')).toHaveCount(0);
   held.release();
   await held.handled;
+  await expect(overview(page).getByRole('button', { name: '刷新学习概览' })).toBeEnabled();
   await expect(overview(page).getByRole('link')).toHaveCount(0);
   await overview(page).getByRole('button', { name: '重试加载学习概览' }).click();
   await expect(metric(page, '当前待交作业')).toBeVisible();
@@ -650,7 +680,7 @@ test('同CSRF撤课权限后个人行动仍可用，恢复权限的旧快照必�
   await refreshAuth(page);
   await expect(overview(page)).toHaveCount(0);
   await expect(actions(page).getByRole('status', { name: '行动匹配数量' })).toContainText('今日共 1 项');
-  const held = state.holdRead();
+  const held = state.holdRead(200, false, 'until-release');
   state.permissions(['learning.use', 'course.read', 'analysis.read']);
   await refreshAuth(page);
   await held.started;

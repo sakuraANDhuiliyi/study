@@ -398,21 +398,30 @@ export class AiGateway {
     const c = this.configuration.read();
     const status = this.getStatus();
     if (!status.search.available) throw new ServiceUnavailableException(status.search.reason);
-    if (c.webSearch.provider === 'tavily') {
+    if (c.webSearch.provider === 'deepseek' || c.webSearch.provider === 'tavily') {
+      const deepseek = c.webSearch.provider === 'deepseek';
       const data = await providerJson(
-        endpoint(c.webSearch.tavily.baseUrl, 'search'),
-        c.webSearch.tavily.apiKey,
-        {
-          query,
-          search_depth: 'basic',
-          max_results: c.webSearch.maxResults,
-          include_answer: false,
-          include_raw_content: false,
-          include_images: false,
-          include_domains: c.webSearch.allowedDomains,
-          topic: 'general',
-          safe_search: true,
-        },
+        deepseek
+          ? endpoint(c.ai.baseUrl.replace(/\/v1\/?$/, ''), 'v1/tools/search')
+          : endpoint(c.webSearch.tavily.baseUrl, 'search'),
+        deepseek ? c.ai.apiKey : c.webSearch.tavily.apiKey,
+        deepseek
+          ? {
+              query,
+              count: c.webSearch.maxResults,
+              need_content: false,
+            }
+          : {
+              query,
+              search_depth: 'basic',
+              max_results: c.webSearch.maxResults,
+              include_answer: false,
+              include_raw_content: false,
+              include_images: false,
+              include_domains: c.webSearch.allowedDomains,
+              topic: 'general',
+              safe_search: true,
+            },
         c.ai.timeoutMs,
       );
       if (!Array.isArray(data?.results)) throw invalidResponse();
@@ -424,7 +433,10 @@ export class AiGateway {
           id: randomUUID(),
           url,
           title: typeof result.title === 'string' ? plain(result.title).slice(0, 300) : new URL(url).hostname,
-          snippet: typeof result.content === 'string' ? plain(result.content).slice(0, 1500) : '',
+          snippet:
+            typeof (deepseek ? result.snippet : result.content) === 'string'
+              ? plain(deepseek ? result.snippet : result.content).slice(0, 1500)
+              : '',
         });
         if (sources.length === c.webSearch.maxResults) break;
       }
@@ -439,7 +451,14 @@ export class AiGateway {
         summary += `[${index + 1}]`;
         citations.push({ start, end: summary.length, sourceId: source.id });
       });
-      return { query, summary, sources, citations, provider: 'tavily', searchedAt: new Date().toISOString() };
+      return {
+        query,
+        summary,
+        sources,
+        citations,
+        provider: c.webSearch.provider,
+        searchedAt: new Date().toISOString(),
+      };
     }
     const data = await providerJson(
       endpoint(c.ai.baseUrl, 'responses'),

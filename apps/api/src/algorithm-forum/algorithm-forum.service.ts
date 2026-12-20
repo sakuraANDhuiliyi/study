@@ -248,43 +248,39 @@ export class AlgorithmForumService {
     if (query.scope === 'organization' && actor.accountMode === 'PERSONAL')
       throw new ForbiddenException('个人空间没有机构讨论区，请查看公共社区');
     if (query.problemId && !getAlgorithmProblem(query.problemId)) throw new NotFoundException('算法题不存在');
-    const where: Prisma.AlgorithmForumPostWhereInput = {
-      ...forumVisibleWhere(actor, query.scope),
-      ...(query.problemId ? { problemId: query.problemId } : {}),
-      ...(query.kind ? { kind: query.kind } : {}),
-      ...(query.solved ? { solved: query.solved === 'true' } : {}),
-      ...(query.q
-        ? {
-            AND: [
-              {
-                OR: [
-                  { title: { contains: query.q, mode: 'insensitive' } },
-                  { body: { contains: query.q, mode: 'insensitive' } },
-                ],
-              },
-            ],
-          }
-        : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.db.algorithmForumPost.findMany({
-        where,
-        orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-        take: query.pageSize,
-        skip: (query.page - 1) * query.pageSize,
-      }),
-      this.db.algorithmForumPost.count({ where }),
-    ]);
-    const counts = await this.db.algorithmForumReply.groupBy({
-      by: ['postId'],
-      where: { postId: { in: items.map((p) => p.id) }, deletedAt: null },
-      _count: { _all: true },
-    });
-    const byId = new Map(counts.map((c) => [c.postId, c._count._all]));
+    // The page and its total share the same visibility predicate and database snapshot.
+    const filters = [Prisma.sql`p."deletedAt" IS NULL`, Prisma.sql`p.scope = ${query.scope}`];
+    if (query.scope === 'organization')
+      filters.push(Prisma.sql`p."organizationId" = ${actor.organizationId}`);
+    if (query.problemId) filters.push(Prisma.sql`p."problemId" = ${query.problemId}`);
+    if (query.kind) filters.push(Prisma.sql`p.kind = ${query.kind}`);
+    if (query.solved !== undefined) filters.push(Prisma.sql`p.solved = ${query.solved === 'true'}`);
+    if (query.q) {
+      const search = `%${query.q}%`;
+      filters.push(Prisma.sql`(p.title ILIKE ${search} OR p.body ILIKE ${search})`);
+    }
+    const where = Prisma.join(filters, ' AND ');
+    // Keep pinned topics first in the default feed. In the reply ranking, count
+    // only visible replies, including zero, before applying the page boundary.
+    const firstOrder = query.sort === 'replies' ? Prisma.sql`"replyCount" DESC` : Prisma.sql`p.pinned DESC`;
+    const [items, [count]] = await this.db.$transaction(
+      [
+        this.db.$queryRaw<(AlgorithmForumPost & { replyCount: number })[]>`
+        SELECT p.*, (SELECT COUNT(*)::int FROM "AlgorithmForumReply" r
+                      WHERE r."postId" = p.id AND r."deletedAt" IS NULL) AS "replyCount"
+        FROM "AlgorithmForumPost" p WHERE ${where}
+        ORDER BY ${firstOrder}, p."createdAt" DESC, p.id DESC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
+        this.db.$queryRaw<
+          { total: number }[]
+        >`SELECT COUNT(*)::int AS total FROM "AlgorithmForumPost" p WHERE ${where}`,
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     const label = await this.authorLabels(this.db, items);
     return {
-      items: items.map((row) => this.postDto(actor, row, label(row), byId.get(row.id) || 0)),
-      total,
+      items: items.map((row) => this.postDto(actor, row, label(row), row.replyCount)),
+      total: count.total,
       page: query.page,
       pageSize: query.pageSize,
     };

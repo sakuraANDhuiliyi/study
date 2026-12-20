@@ -1,3 +1,4 @@
+import { useAppearance } from '../appearance';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Collapse, Input, Pagination, Popconfirm, Select, Spin, Tabs, Tag } from 'antd';
 import {
@@ -7,10 +8,13 @@ import {
   BrainCircuit,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Circle,
   Code2,
   Columns2,
   History,
+  List,
   MessageSquare,
   Play,
   RotateCcw,
@@ -271,7 +275,10 @@ export function Algorithms() {
         title="算法练习"
         description="把思路写成代码。从第一行程序，到每一个通过的测试。"
         extra={
-          <div className="algo-neighbor-links">
+          <div className="algo-neighbor-links algo-library-links">
+            <a className="algo-back algo-library-jump" href="#algorithm-library">
+              <List size={16} /> 直达题目列表
+            </a>
             <Link className="algo-back" to="/algorithms/forum">
               算法论坛 <MessageSquare size={16} />
             </Link>
@@ -313,7 +320,7 @@ export function Algorithms() {
       <ServiceNotice status={status} />
       <TrainingPlans />
       <LearningOverview />
-      <section className="algo-panel algo-library">
+      <section id="algorithm-library" className="algo-panel algo-library" aria-label="题目列表" tabIndex={-1}>
         <div className="algo-panel-heading">
           <div>
             <h2>题目列表</h2>
@@ -352,7 +359,7 @@ export function Algorithms() {
           />
           <Select
             aria-label="完成状态"
-            placeholder="全部状态"
+            placeholder="全部完成状态"
             allowClear
             value={statusFilter}
             onChange={(value) => filter('status', value)}
@@ -454,6 +461,7 @@ export function AlgorithmDetail() {
 }
 
 function AlgorithmWorkspace({ id }: { id: string }) {
+  const { resolved } = useAppearance();
   const { user } = useAuth();
   const [workspaceParams] = useSearchParams();
   const { message } = App.useApp();
@@ -934,7 +942,7 @@ function AlgorithmWorkspace({ id }: { id: string }) {
         unsynced:
           dirty || saveInFlight.current || fingerprint(current.language, current.code) !== lastSaved.current,
       },
-      ...(codeRef.current?.preferences() || { theme: 'vs', fontSize: 14 }),
+      ...(codeRef.current?.preferences() || { theme: resolved === 'dark' ? 'vs-dark' : 'vs', fontSize: 14 }),
     });
   }
   function restoreComparison() {
@@ -974,8 +982,10 @@ function AlgorithmWorkspace({ id }: { id: string }) {
           <>
             <div className="algo-detail-heading">
               <div>
-                <div className="algo-eyebrow">ALGORITHM / {String(problem.number).padStart(3, '0')}</div>
-                <h1>{problem.title}</h1>
+                <div className="algo-detail-title">
+                  <span className="algo-eyebrow">#{String(problem.number).padStart(3, '0')}</span>
+                  <h1>{problem.title}</h1>
+                </div>
                 <div className="algo-tags">
                   <DifficultyTag difficulty={problem.difficulty} />
                   {problem.tags.map((tag) => (
@@ -984,14 +994,18 @@ function AlgorithmWorkspace({ id }: { id: string }) {
                 </div>
               </div>
               <div className="algo-detail-tools">
-                <LearningBookmark problemId={id} />
-                <div className="algo-neighbor-links">
+                <div className="algo-problem-actions">
                   {!workspaceParams.get('plan') && problem.navigation?.previousProblemId && (
-                    <Link to={`/algorithms/${problem.navigation.previousProblemId}`}>上一题</Link>
+                    <Link to={`/algorithms/${problem.navigation.previousProblemId}`}>
+                      <ChevronLeft size={14} /> 上一题
+                    </Link>
                   )}
                   {!workspaceParams.get('plan') && problem.navigation?.nextProblemId && (
-                    <Link to={`/algorithms/${problem.navigation.nextProblemId}`}>下一题</Link>
+                    <Link to={`/algorithms/${problem.navigation.nextProblemId}`}>
+                      下一题 <ChevronRight size={14} />
+                    </Link>
                   )}
+                  <LearningBookmark problemId={id} />
                 </div>
                 <div className="algo-limits">
                   <span>
@@ -1008,6 +1022,7 @@ function AlgorithmWorkspace({ id }: { id: string }) {
             <ResizableWorkspace>
               <section className="algo-panel algo-reading">
                 <Tabs
+                  tabBarGutter={0}
                   activeKey={tab}
                   onChange={setTab}
                   items={[
@@ -1364,6 +1379,25 @@ function AlgorithmWorkspace({ id }: { id: string }) {
                         edit(codeMap.current[next] ?? problem.starterCode[next] ?? '', next)
                       }
                     />
+                    <div className="algo-execute-bar">
+                      <Button
+                        icon={<Play size={14} />}
+                        loading={busy === 'run'}
+                        disabled={!canJudge || !initialized || !code.trim() || isExecuting}
+                        onClick={() => void execute('run')}
+                      >
+                        运行代码
+                      </Button>
+                      <Button
+                        type="primary"
+                        icon={<Send size={14} />}
+                        loading={busy === 'submit'}
+                        disabled={!canJudge || !initialized || !code.trim() || isExecuting}
+                        onClick={() => void execute('submit')}
+                      >
+                        提交评测
+                      </Button>
+                    </div>
                   </div>
                   <div className="algo-editor-file">
                     <span>{languages.find((item) => item.value === language)?.file}</span>
@@ -1490,28 +1524,6 @@ function AlgorithmWorkspace({ id }: { id: string }) {
                     >
                       保存草稿
                     </Button>
-                  </div>
-                  <div className="algo-execute-bar">
-                    <span className="algo-muted">标准输入 / 标准输出</span>
-                    <div>
-                      <Button
-                        icon={<Play size={14} />}
-                        loading={busy === 'run'}
-                        disabled={!canJudge || !initialized || !code.trim() || isExecuting}
-                        onClick={() => void execute('run')}
-                      >
-                        运行代码
-                      </Button>
-                      <Button
-                        type="primary"
-                        icon={<Send size={14} />}
-                        loading={busy === 'submit'}
-                        disabled={!canJudge || !initialized || !code.trim() || isExecuting}
-                        onClick={() => void execute('submit')}
-                      >
-                        提交评测
-                      </Button>
-                    </div>
                   </div>
                   {service.data?.judge.available && !canJudge && (
                     <Alert showIcon type="warning" message="当前评测服务不支持所选语言，请切换语言后运行。" />

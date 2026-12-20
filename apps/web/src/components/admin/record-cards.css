@@ -1,0 +1,161 @@
+.admin-page-check-label {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .admin-audit-action wbr {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-record-cards {
+    --admin-record-width: 100%;
+    min-width: 0;
+  }
+  .admin-record-cards .ant-table-content > table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .admin-record-cards colgroup {
+    display: none;
+  }
+  .admin-record-cards .ant-table-thead th:not(.ant-table-selection-column),
+  .admin-record-cards .ant-table-measure-row {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-record-cards .ant-table-tbody {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .admin-record-cards .ant-table-tbody > tr.ant-table-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface);
+  }
+  .admin-record-cards .ant-table-tbody > tr.ant-table-row-selected {
+    border-color: var(--ui-primary);
+    background: var(--ui-primary-soft);
+  }
+  .admin-record-cards .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-record-cards .ant-table-tbody > tr.ant-table-row.ant-table-row-selected > td.ant-table-cell {
+    background: transparent;
+  }
+  .audit-table .admin-audit-key {
+    grid-column: 1 / -1;
+  }
+  .admin-record-cards td[data-label]::before {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--ui-muted);
+    font-size: 12px;
+    content: attr(data-label);
+  }
+  .admin-record-cards .ant-tag {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-record-cards .ant-table-placeholder,
+  .admin-record-cards .ant-table-expanded-row {
+    display: block;
+    min-width: 0;
+  }
+  .admin-record-cards .ant-table-placeholder > td,
+  .admin-record-cards .ant-table-expanded-row > td {
+    display: block;
+    padding: 8px;
+  }
+  .admin-record-cards .ant-pagination {
+    flex-wrap: wrap;
+  }
+  .admin-users-table .ant-table-thead,
+  .admin-users-table .ant-table-thead > tr {
+    display: block;
+  }
+  .admin-users-table .ant-table-thead th.ant-table-selection-column {
+    display: block;
+    width: 100%;
+    padding: 0 0 8px;
+    border: 0;
+    background: transparent;
+    text-align: start;
+  }
+  .admin-page-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-text-2);
+    font-size: 12px;
+  }
+  .admin-page-check-label {
+    display: inline;
+  }
+  .admin-users-table .ant-table-selection-column {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .admin-users-table .admin-user-identity {
+    grid-area: 1 / 1;
+  }
+  .audit-table .admin-audit-action {
+    grid-area: 1 / 1 / 2 / -1;
+    margin-inline-end: 4em;
+  }
+  .audit-table .admin-audit-action .ant-tag {
+    margin-inline-end: 0;
+  }
+  .admin-users-table td.admin-user-identity::before,
+  .audit-table td.admin-audit-action::before {
+    display: none;
+  }
+  .admin-users-table .admin-user-actions {
+    grid-column: 1 / -1;
+  }
+  .admin-users-table td.admin-user-actions::before {
+    display: none;
+  }
+  .admin-users-table .admin-user-actions .ant-btn:first-child {
+    padding-inline-start: 0;
+  }
+  .admin-record-cards .ant-table-row-expand-icon-cell {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .admin-record-cards .ant-table-row-expand-icon-cell::after {
+    content: '详情';
+    font-size: 12px;
+    color: var(--ui-text-2);
+    margin-inline-start: 5px;
+  }
+  .audit-table .audit-detail {
+    margin: 0;
+    padding: 10px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-canvas);
+  }
+  .admin-user-filters > .ant-space {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}

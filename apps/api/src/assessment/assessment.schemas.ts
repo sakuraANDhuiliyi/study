@@ -1,3 +1,4 @@
+import { examWindows } from './exam-window';
 import { sparsePartial } from '../common/sparse-partial';
 import { z } from 'zod';
 import sanitizeHtml from 'sanitize-html';
@@ -26,6 +27,9 @@ export const listSchema = z.object({
   knowledgePoint: text(100).optional(),
   chapterId: id.optional(),
 });
+export const examListSchema = listSchema.extend({ window: z.enum(examWindows).optional() });
+export const mistakeListSchema = listSchema.extend({ review: z.literal('1').optional() });
+export const mistakeMaterialQuery = z.object({ courseId: id.optional(), recordId: id.optional() }).strict();
 export const recordListSchema = listSchema.extend({ recordId: id.optional() });
 
 const content = z.object({
@@ -208,6 +212,7 @@ export const appealSchema = z.object({
 });
 export const resolveSchema = z.object({
   resolution: text(4000).pipe(z.string().min(5)),
+  decision: z.enum(['approved', 'rejected']).optional(),
   scoreCents: cents.optional(),
 });
 export const eligibilitySchema = z.object({

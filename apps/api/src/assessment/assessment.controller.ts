@@ -174,7 +174,10 @@ export class AssessmentController {
     return this.service.answerPractice(a, id, s.answerSchema.parse(b));
   }
   @Get('mistakes') mistakes(@CurrentActor() a: Actor, @Query() q: unknown) {
-    return this.service.questionCollection(a, 'mistakes', s.listSchema.parse(q));
+    return this.service.questionCollection(a, 'mistakes', s.mistakeListSchema.parse(q));
+  }
+  @Get('mistakes/material') mistakeMaterial(@CurrentActor() a: Actor, @Query() q: unknown) {
+    return this.service.mistakeMaterial(a, s.mistakeMaterialQuery.parse(q));
   }
   @Patch('mistakes/:id') mastered(@CurrentActor() a: Actor, @Param('id') id: string, @Body() b: unknown) {
     return this.service.masterMistake(a, id, z.object({ mastered: z.boolean() }).parse(b).mastered);
@@ -184,7 +187,7 @@ export class AssessmentController {
   }
 
   @Get('exams') exams(@CurrentActor() a: Actor, @Query() q: unknown) {
-    return this.service.exams(a, s.listSchema.parse(q));
+    return this.service.exams(a, s.examListSchema.parse(q));
   }
   @Post('exams') createExam(@CurrentActor() a: Actor, @Body() b: unknown) {
     return this.service.createExam(a, s.examSchema.parse(b));

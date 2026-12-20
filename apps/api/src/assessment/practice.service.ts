@@ -15,8 +15,12 @@ import { Actor } from '../auth/auth.guard';
 import { AssessmentContext } from './assessment-context';
 import { content, json, questionInclude, secureShuffle, unique } from './assessment-values';
 import * as schema from './assessment.schemas';
+import { practiceComparisons } from './practice-review';
 import { QuestionSelectionService } from './question-selection.service';
 import { autoScore, paginate, publicQuestion, QuestionData } from './scoring';
+
+// These entry points reauthorize the current session before selecting questions or aggregating history.
+const practicePageTransaction = { maxWait: 10_000, timeout: 20_000 };
 
 @Injectable()
 export class PracticeService {
@@ -29,6 +33,7 @@ export class PracticeService {
     actor: Actor,
     key: string,
     run: (service: PracticeService, current: Actor) => Promise<T>,
+    transactionOptions?: { maxWait: number; timeout: number },
   ) {
     return this.context.db.$transaction(async (tx) => {
       await this.context.lock(tx, key);
@@ -51,13 +56,23 @@ export class PracticeService {
       await auth.checkFeature(current, '/api/practice');
       const context = new AssessmentContext(db, auth, new AuditService(db));
       return run(new PracticeService(context, new QuestionSelectionService(context)), current);
-    });
+    }, transactionOptions);
   }
   createPractice(actor: Actor, input: z.infer<typeof schema.practiceSchema>, mobileKey?: string) {
-    return this.scoped(actor, 'practice-create:' + actor.id, (s, a) => s.createInside(a, input, mobileKey));
+    return this.scoped(
+      actor,
+      'practice-create:' + actor.id,
+      (s, a) => s.createInside(a, input, mobileKey),
+      practicePageTransaction,
+    );
   }
   practices(actor: Actor, query: z.infer<typeof schema.listSchema>) {
-    return this.scoped(actor, 'practice-list:' + actor.id, (s, a) => s.listInside(a, query));
+    return this.scoped(
+      actor,
+      'practice-list:' + actor.id,
+      (s, a) => s.listInside(a, query),
+      practicePageTransaction,
+    );
   }
   practice(actor: Actor, id: string) {
     return this.scoped(actor, 'practice:' + id, (s, a) => s.readInside(a, id));
@@ -168,13 +183,12 @@ export class PracticeService {
 
   private async listInside(actor: Actor, query: z.infer<typeof schema.listSchema>) {
     this.context.require(actor, 'learning.use');
-    const ids = await this.context.auth.courseIds(actor);
     if (query.courseId) await this.context.scoped(actor, query.courseId);
     const p = paginate(query);
     const where = {
       organizationId: actor.organizationId,
       userId: actor.id,
-      courseId: query.courseId ?? { in: ids },
+      courseId: query.courseId ?? { in: await this.context.auth.courseIds(actor) },
       ...(['active', 'completed'].includes(query.status || '') ? { status: query.status } : {}),
     };
     const [items, total] = await Promise.all([
@@ -194,7 +208,39 @@ export class PracticeService {
       }),
       this.context.db.practiceSession.count({ where }),
     ]);
-    return { items, total, page: p.page, pageSize: p.pageSize };
+    if (actor.clientType === 'MOBILE' || !items.length)
+      return { items, total, page: p.page, pageSize: p.pageSize };
+    const [courses, counts] = await Promise.all([
+      this.context.db.course.findMany({
+        where: { organizationId: actor.organizationId, id: { in: items.map((item) => item.courseId) } },
+        select: { id: true, title: true },
+      }),
+      this.context.db.practiceAnswer.groupBy({
+        by: ['sessionId', 'correct'],
+        where: { sessionId: { in: items.map((item) => item.id) }, correct: { not: null } },
+        _count: { _all: true },
+        _sum: { scoreCents: true },
+      }),
+    ]);
+    const names = new Map(courses.map((course) => [course.id, course.title]));
+    const reports = new Map<string, { correct: number; scored: number; scoreCents: number }>();
+    for (const row of counts) {
+      const report = reports.get(row.sessionId) ?? { correct: 0, scored: 0, scoreCents: 0 };
+      report.scored += row._count._all;
+      if (row.correct) report.correct += row._count._all;
+      report.scoreCents += row._sum.scoreCents ?? 0;
+      reports.set(row.sessionId, report);
+    }
+    return {
+      items: items.map((item) => ({
+        ...item,
+        courseTitle: names.get(item.courseId),
+        objective: reports.get(item.id) ?? null,
+      })),
+      total,
+      page: p.page,
+      pageSize: p.pageSize,
+    };
   }
 
   private async practiceAccess(actor: Actor, id: string) {
@@ -327,7 +373,7 @@ export class PracticeService {
   async questionCollection(
     actor: Actor,
     type: 'mistakes' | 'favorites',
-    query: z.infer<typeof schema.listSchema>,
+    query: z.infer<typeof schema.mistakeListSchema>,
   ) {
     this.context.require(actor, 'learning.use');
     const courses = await this.context.auth.courseIds(actor);
@@ -354,23 +400,98 @@ export class PracticeService {
             }),
             this.context.db.questionFavorite.count({ where }),
           ]);
-    const questions = await this.context.db.question.findMany({
-      where: { id: { in: rows.map((r) => r.questionId) }, practiceEnabled: true, active: true },
-      include: questionInclude,
-    });
+    const includeReview = type === 'mistakes' && query.review === '1' && this.context.student(actor);
     return {
-      items: rows.map((row) => {
-        const question = questions.find((q) => q.id === row.questionId);
-        return {
-          ...row,
-          available: Boolean(question),
-          question: question ? publicQuestion(content(question.versions[0])) : null,
-        };
-      }),
+      items: await this.collectionDetails<(typeof rows)[number]>(actor, courses, rows, includeReview),
       total,
       page: p.page,
       pageSize: p.pageSize,
     };
+  }
+
+  private async collectionDetails<T extends { id: string; courseId: string; questionId: string }>(
+    actor: Actor,
+    courses: string[],
+    rows: T[],
+    includeReview: boolean,
+  ) {
+    const [questions, courseNames, comparisons] = await Promise.all([
+      this.context.db.question.findMany({
+        where: {
+          id: { in: rows.map((r) => r.questionId) },
+          organizationId: actor.organizationId,
+          courseId: { in: courses },
+          practiceEnabled: true,
+          active: true,
+        },
+        include: questionInclude,
+      }),
+      this.context.db.course.findMany({
+        where: { id: { in: rows.map((r) => r.courseId) }, organizationId: actor.organizationId },
+        select: { id: true, title: true },
+      }),
+      includeReview
+        ? practiceComparisons(
+            this.context.db,
+            actor,
+            rows.map((r) => r.id),
+          )
+        : null,
+    ]);
+    const names = new Map(courseNames.map((course) => [course.id, course.title]));
+    return rows.map((row) => {
+      const question = questions.find((q) => q.id === row.questionId && q.courseId === row.courseId);
+      return {
+        ...row,
+        courseTitle: names.get(row.courseId),
+        ...(comparisons ? { review: question ? (comparisons.get(row.id) ?? null) : null } : {}),
+        available: Boolean(question),
+        question: question ? publicQuestion(content(question.versions[0])) : null,
+      };
+    });
+  }
+
+  mistakeMaterial(actor: Actor, query: z.infer<typeof schema.mistakeMaterialQuery>) {
+    return this.scoped(
+      actor,
+      'practice-material:' + actor.id,
+      async (service, current) => {
+        if (!service.context.student(current)) throw new ForbiddenException('仅学生可整理自己的错题');
+        const { auth, db } = service.context;
+        const courses = await auth.courseIds(current);
+        if (query.courseId) await service.context.scoped(current, query.courseId);
+        const records = await db.mistakeRecord.findMany({
+          where: {
+            id: query.recordId,
+            userId: current.id,
+            courseId: query.courseId ?? { in: courses },
+          },
+          orderBy: [{ lastAnsweredAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, questionId: true, courseId: true },
+          take: query.recordId ? 1 : 501,
+        });
+        if (query.recordId && !records.length) throw new NotFoundException('错题不存在或已失去访问权限');
+        if (records.length > 500) throw new BadRequestException('单次最多导出 500 道错题，请按课程缩小范围');
+        const rows = await service.collectionDetails(current, courses, records, true);
+        return {
+          items: rows.map(({ id, courseTitle, question, review }) => ({
+            id,
+            courseTitle,
+            question: question ? { stem: question.stem, knowledgePoints: question.knowledgePoints } : null,
+            review: review
+              ? {
+                  stem: review.stem,
+                  knowledgePoints: review.knowledgePoints,
+                  studentAnswer: review.studentAnswer,
+                  correctAnswer: review.correctAnswer,
+                  explanation: review.explanation,
+                }
+              : null,
+          })),
+        };
+      },
+      practicePageTransaction,
+    );
   }
 
   async favorite(actor: Actor, id: string, favorite: boolean) {

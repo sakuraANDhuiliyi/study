@@ -21,6 +21,7 @@ import {
   type AuthoringGenerateInput,
   type AuthoringQuestion,
 } from '../apps/api/src/ai-authoring/ai-authoring.schemas';
+import { blueprintPresets, blueprintTotals } from '../apps/web/src/authoring-blueprints';
 import { autoScore, type QuestionData } from '../apps/api/src/assessment/scoring';
 
 const contents = () => [
@@ -559,4 +560,26 @@ test('模型截断、非法JSON及注入越权字段返回安全失败，不产�
         assert.equal(requests, 3, '无效浏览器输入不能触发外部AI请求');
       }),
   );
+});
+
+test('三组预设符合两种出题协议，用整数分值汇总，清空或编辑题型后即时重算', () => {
+  assert.deepEqual(
+    blueprintPresets.map((p) => blueprintTotals(p.rows)),
+    [
+      { count: 5, cents: 2000 },
+      { count: 8, cents: 5000 },
+      { count: 10, cents: 10000 },
+    ],
+  );
+  for (const preset of blueprintPresets)
+    for (const mode of ['questions', 'paper'])
+      assert.equal(
+        authoringGenerateInput.safeParse({ ...generation(), mode, blueprint: preset.rows }).success,
+        true,
+      );
+  assert.deepEqual(blueprintTotals([]), { count: 0, cents: 0 });
+  assert.deepEqual(blueprintTotals([{ ...blueprintPresets[0].rows[0], count: 3, scoreCents: 17 }]), {
+    count: 3,
+    cents: 51,
+  });
 });

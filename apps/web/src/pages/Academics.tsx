@@ -1,3 +1,4 @@
+import { DashboardFocusCard } from '../components/focus/DashboardFocusCard';
 import { useState } from 'react';
 import { Button, Input, Pagination, Select, Tag } from 'antd';
 import {
@@ -104,6 +105,7 @@ function LearningCenter({ home }: { home: boolean }) {
           </Button>
         }
       />
+      {home && <DashboardFocusCard />}
       <QueryState query={me}>
         {me.data && (
           <>

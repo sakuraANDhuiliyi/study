@@ -115,6 +115,20 @@ test('直播课堂：真实数据库、真实LiveKit、权限隔离、并发与�
       await f.call(teacher, `${base}/${another.id}/end`, 'POST', { revision: 0 });
       await f.call(teacher, `${base}/${another.id}/start`, 'POST', { revision: 1 }, 409);
     });
+    await t.test('状态与课程筛选只统计已授权课堂，翻页保留筛选后的总数', async () => {
+      const path = base + '?courseId=' + f.course.id + '&pageSize=1&status=';
+      const active = (await f.call(student, path + 'LIVE')).body;
+      assert.equal(active.total, 1);
+      assert.equal(active.items[0].id, room.id);
+      assert.equal((await f.call(student, path + 'ENDED')).body.total, 1);
+      assert.equal((await f.call(student, path + 'SCHEDULED')).body.total, 0);
+      const beyond = (await f.call(student, path + 'LIVE&page=2')).body;
+      assert.equal(beyond.total, 1);
+      assert.deepEqual(beyond.items, []);
+      assert.equal((await f.call(outsider, path + 'LIVE')).body.total, 0);
+      assert.equal((await f.call(otherTeacher, path + 'ENDED')).body.total, 0);
+      await f.call(student, path + 'invalid', 'GET', undefined, 400);
+    });
     teacherJoin = (await f.call(teacher, `${base}/${room.id}/join`, 'POST', {})).body;
     await t.test('并发进入遵守课堂人数上限', async () => {
       const results = await Promise.all(

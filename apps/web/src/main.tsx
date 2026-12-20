@@ -6,16 +6,23 @@ import { App, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { AuthProvider } from './auth';
 import { Root } from './root';
-import { appTheme } from './theme';
+import { useAppearance } from './appearance';
+import { appTheme, darkAppTheme } from './theme';
 import './styles.css';
-import './tabler.css';
+import './design.css';
 import './workflows.css';
+import './appearance.css';
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 20000, refetchOnWindowFocus: true } },
 });
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ConfigProvider locale={zhCN} theme={appTheme}>
+function Application() {
+  const { resolved } = useAppearance();
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      theme={resolved === 'dark' ? darkAppTheme : appTheme}
+      button={{ autoInsertSpace: false }}
+    >
       <App>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
@@ -26,5 +33,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         </QueryClientProvider>
       </App>
     </ConfigProvider>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <Application />
   </React.StrictMode>,
 );

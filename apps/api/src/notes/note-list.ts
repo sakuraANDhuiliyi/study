@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Actor } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
@@ -33,11 +33,14 @@ export async function lessonNotesFrom(
   return Prisma.sql`FROM "LessonNote" n JOIN "Lesson" l ON l."id" = n."lessonId" JOIN "Course" c ON c."id" = n."courseId" WHERE ${where}`;
 }
 
+export const NOTE_EXPORT_LIMIT = 100;
+
 export async function listCombinedNotes(
   tx: Prisma.TransactionClient,
   auth: AuthService,
   actor: Actor,
   q: CombinedNoteQuery,
+  output: 'summary' | 'export' = 'summary',
 ) {
   const standalone = canUseStandalone(actor);
   const lessons =
@@ -87,12 +90,14 @@ export async function listCombinedNotes(
     LEFT JOIN (SELECT * FROM notes ORDER BY "pinned" DESC, "updatedAt" DESC, "id", "source"
       LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}) page ON TRUE
     ORDER BY page."pinned" DESC, page."updatedAt" DESC, page."id", page."source"`);
+  if (output === 'export' && Number(rows[0].total) > NOTE_EXPORT_LIMIT)
+    throw new BadRequestException('每次最多导出 100 条笔记，请缩小筛选范围');
   return {
     items: rows
       .filter((row) => row.id !== null)
       .map(({ body, total: _total, ...row }) => ({
         ...row,
-        preview: Array.from(body).slice(0, 300).join(''),
+        ...(output === 'export' ? { body } : { preview: Array.from(body).slice(0, 300).join('') }),
       })),
     total: Number(rows[0].total),
     page: q.page,

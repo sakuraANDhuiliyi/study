@@ -1,0 +1,95 @@
+:root[data-theme='dark'] {
+  --ui-canvas: #101522;
+  --ui-surface: #192131;
+  --ui-surface-muted: #202a3b;
+  --ui-surface-hover: #28334a;
+  --ui-text: #edf2fa;
+  --ui-text-2: #d2dce9;
+  --ui-text-3: #becbdd;
+  --ui-muted: #adbbcf;
+  --ui-subtle: #99a9c1;
+  --ui-border: #3f4c63;
+  --ui-border-light: #323e52;
+  --ui-border-strong: #596983;
+  --ui-primary: #b1baff;
+  --ui-primary-hover: #ced3ff;
+  --ui-primary-strong: #e1e4ff;
+  --ui-primary-soft: #2a3051;
+  --ui-primary-soft-2: #353c62;
+  --ui-primary-ring: rgb(169 180 255 / 30%);
+  --ui-violet: #c4a7ff;
+  --ui-violet-soft: #382c51;
+  --ui-sky: #87d1ff;
+  --ui-sky-soft: #193c52;
+  --ui-success: #65d8ac;
+  --ui-success-strong: #8de4bd;
+  --ui-success-soft: #173b32;
+  --ui-warning: #f3c17b;
+  --ui-warning-strong: #ffcf86;
+  --ui-warning-soft: #403422;
+  --ui-error: #ff9ca2;
+  --ui-error-strong: #ffb1af;
+  --ui-error-soft: #442a33;
+  --ui-gradient: linear-gradient(130deg, #5149b5, #7046b8);
+  --ui-gradient-soft: linear-gradient(130deg, #242b4b, #302841);
+  --ui-shadow-xs: 0 1px 2px rgb(0 0 0 / 16%);
+  --ui-shadow-sm: 0 2px 6px rgb(0 0 0 / 18%);
+  --ui-shadow-md: 0 8px 20px -4px rgb(0 0 0 / 30%);
+  --ui-shadow-lg: 0 18px 40px -8px rgb(0 0 0 / 46%);
+  --ui-shadow-primary: 0 8px 20px -6px rgb(12 12 37 / 60%);
+}
+.appearance-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.appearance-choice svg {
+  color: var(--ui-primary);
+}
+.appearance-trigger {
+  white-space: nowrap;
+}
+.signin-screen > .appearance-trigger {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+:root[data-theme='dark'] .topbar {
+  background: rgb(24 31 47 / 94%);
+  border-color: var(--ui-border-light);
+}
+:root[data-theme='dark'] .brand strong,
+:root[data-theme='dark'] .signin-brand h1 {
+  background-image: linear-gradient(110deg, #ecedff, #a9a5ff);
+}
+:root[data-theme='dark'] .signin-screen {
+  background:
+    radial-gradient(ellipse at 15% 8%, #282b50, transparent 52%),
+    radial-gradient(ellipse at 88% 88%, #29243f, transparent 55%), var(--ui-canvas);
+}
+:root[data-theme='dark'] .signin-screen::after {
+  border-color: var(--ui-border-light);
+  background: transparent;
+}
+:root[data-theme='dark'] .signin-card {
+  background: rgb(25 33 49 / 94%);
+  border-color: var(--ui-border);
+}
+:root[data-theme='dark'] .signin-screen :is(.ant-input, .ant-input-affix-wrapper),
+:root[data-theme='dark'] .signin-development {
+  background: var(--ui-surface-muted);
+}
+:root[data-theme='dark'] .signin-screen .ant-input-affix-wrapper > input {
+  background: transparent;
+}
+:root[data-theme='dark'] .skip-link {
+  background: #5149b5;
+}
+@media (max-width: 800px) {
+  .topbar .appearance-trigger {
+    width: 34px;
+    padding: 0;
+  }
+}

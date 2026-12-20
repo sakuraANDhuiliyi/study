@@ -10,6 +10,7 @@ import {
   Modal,
   Pagination,
   Popconfirm,
+  Radio,
   Select,
   Space,
   Table,
@@ -26,12 +27,24 @@ import {
   Paperclip,
   CheckCircle2,
   ArrowUpRight,
+  Flag,
 } from 'lucide-react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth';
 import { RemoteSelect } from '../components/RemoteSelect';
-import { ApiError, api, date, isTeacher, queryString, send, useAction, useData } from '../api';
+import {
+  type User,
+  ApiError,
+  api,
+  date,
+  getCsrf,
+  isTeacher,
+  queryString,
+  send,
+  useAction,
+  useData,
+} from '../api';
 import { EmptyState, PageTitle, Panel, QueryState } from '../components/shared';
 export function Communication() {
   const [params] = useSearchParams();
@@ -46,6 +59,7 @@ export function Communication() {
         description="把疑问说出来，让想法在交流中生长。"
       />
       <Tabs
+        className="communication-tabs"
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -229,31 +243,30 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
   const post = detail.data;
   return (
     <>
-      <div className="filter-bar">
-        <Input
-          type="date"
-          aria-label="讨论开始日期"
-          value={createdFrom}
-          onChange={(e) => {
-            setCreatedFrom(e.target.value);
-            setPage(1);
-          }}
-          style={{ width: 170 }}
-        />
-        <span>至</span>
-        <Input
-          type="date"
-          aria-label="讨论结束日期"
-          value={createdTo}
-          onChange={(e) => {
-            setCreatedTo(e.target.value);
-            setPage(1);
-          }}
-          style={{ width: 170 }}
-        />
+      <div className="filter-bar discussion-filters" role="group" aria-label="筛选课程讨论">
+        <div className="discussion-dates" role="group" aria-label="讨论日期范围">
+          <Input
+            type="date"
+            aria-label="讨论开始日期"
+            value={createdFrom}
+            onChange={(e) => {
+              setCreatedFrom(e.target.value);
+              setPage(1);
+            }}
+          />
+          <span aria-hidden="true">至</span>
+          <Input
+            type="date"
+            aria-label="讨论结束日期"
+            value={createdTo}
+            onChange={(e) => {
+              setCreatedTo(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
         <Input.Search
           placeholder="搜索讨论关键词"
-          style={{ maxWidth: 330 }}
           allowClear
           onSearch={(v) => {
             setSearch(v);
@@ -265,7 +278,6 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
           labelField="title"
           placeholder="所有课程"
           value={courseId}
-          style={{ width: 220 }}
           onChange={(value) => {
             setCourseId(value);
             setPage(1);
@@ -278,7 +290,6 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
           optionFilterProp="label"
           allowClear
           placeholder="当前可见作者"
-          style={{ width: 190 }}
           onChange={(value) => {
             setAuthorId(value);
             setPage(1);
@@ -288,7 +299,6 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
         <Button
           type="primary"
           icon={<Plus size={16} />}
-          style={{ marginLeft: 'auto' }}
           disabled={!canWrite}
           title={!canWrite ? '当前身份未获交流发言权限' : undefined}
           onClick={() => {
@@ -305,15 +315,17 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
             <div className="discussion-list">
               {query.data.items.map((p: any) => (
                 <article key={p.id} className="discussion-item">
-                  <Avatar style={{ background: '#e9f2fc', color: '#206bc4' }}>
+                  <Avatar style={{ background: 'var(--ui-primary-soft)', color: 'var(--ui-primary)' }}>
                     {p.authorName?.slice(0, 1) || '学'}
                   </Avatar>
                   <div className="discussion-item-main">
-                    <h3 onClick={() => setPostId(p.id)}>
+                    <h3>
                       {p.pinned && <Tag color="blue">置顶</Tag>}
                       {p.featured && <Tag color="gold">精华</Tag>}
                       {p.solved && <Tag color="green">已解决</Tag>}
-                      {p.title}
+                      <button type="button" className="discussion-title" onClick={() => setPostId(p.id)}>
+                        {p.title}
+                      </button>
                     </h3>
                     <p>{p.body}</p>
                     <div className="discussion-meta">
@@ -321,6 +333,8 @@ function Discussions({ initialCourse, initialPost }: { initialCourse?: string; i
                       <span>{date(p.createdAt)}</span>
                       {p.closed && <Tag>讨论已关闭</Tag>}
                       <Button
+                        className="discussion-report"
+                        icon={<Flag size={13} aria-hidden="true" />}
                         type="text"
                         size="small"
                         onClick={() => {
@@ -698,7 +712,7 @@ function Messages({ initialConversation }: { initialConversation?: string }) {
                     setPage(1);
                   }}
                 >
-                  <Avatar style={{ background: '#e9f2fc', color: '#206bc4' }}>
+                  <Avatar style={{ background: 'var(--ui-primary-soft)', color: 'var(--ui-primary)' }}>
                     {c.title?.slice(0, 1) || '聊'}
                   </Avatar>
                   <div>
@@ -748,7 +762,10 @@ function Messages({ initialConversation }: { initialConversation?: string }) {
                   )}
                   {messages.map((m: any) => (
                     <div key={m.id} className={`chat-message ${m.senderId === user?.id ? 'mine' : ''}`}>
-                      <Avatar size={29} style={{ background: '#e9f2fc', color: '#206bc4' }}>
+                      <Avatar
+                        size={29}
+                        style={{ background: 'var(--ui-primary-soft)', color: 'var(--ui-primary)' }}
+                      >
                         {m.senderName?.slice(0, 1)}
                       </Avatar>
                       <div className="chat-message-content">
@@ -771,7 +788,11 @@ function Messages({ initialConversation }: { initialConversation?: string }) {
                               })
                             }
                           >
-                            <Button type="text" size="small" style={{ fontSize: 12, color: '#626976' }}>
+                            <Button
+                              type="text"
+                              size="small"
+                              style={{ fontSize: 12, color: 'var(--ui-muted)' }}
+                            >
                               撤回
                             </Button>
                           </Popconfirm>
@@ -953,11 +974,69 @@ function Messages({ initialConversation }: { initialConversation?: string }) {
   );
 }
 export function Notifications() {
+  const { user } = useAuth();
+  const owner = [user?.organizationId, user?.id, user?.role].join(':');
+  return <NotificationList key={owner} owner={owner} />;
+}
+
+function NotificationList({ owner }: { owner: string }) {
   const [type, setType] = useState<string>();
+  const [unread, setUnread] = useState(false);
   const [page, setPage] = useState(1);
-  const query = useData(`/notifications?${queryString({ type, page, pageSize: 15 })}`);
-  const action = useAction('');
+  const query = useData(
+    `/notifications?${queryString({ type, unread: unread || undefined, page, pageSize: 15 })}`,
+  );
+  const client = useQueryClient();
+  const { message } = App.useApp();
   const navigate = useNavigate();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (query.isSuccess && !query.isFetching && query.data.total !== undefined)
+      setPage((current) => Math.min(current, Math.max(1, Math.ceil(query.data.total / 15))));
+  }, [query.isSuccess, query.isFetching, query.data?.total]);
+
+  const mark = useMutation({
+    mutationFn: async ({ id }: { id?: string; link?: string }) => {
+      const csrf = getCsrf();
+      const { unreadCount } = await send(id ? `/notifications/${id}/read` : '/notifications/read-all');
+      return { csrf, unreadCount };
+    },
+    onSuccess: async ({ csrf, unreadCount }, { link }) => {
+      const sameSession = () => {
+        const current = client.getQueryData<{ user: User }>(['auth'])?.user;
+        return (
+          current &&
+          csrf === getCsrf() &&
+          owner === [current.organizationId, current.id, current.role].join(':')
+        );
+      };
+      if (!sameSession()) return;
+      const bellKey = ['/notifications?pageSize=1', owner];
+      await client.cancelQueries({ queryKey: bellKey, exact: true });
+      if (!sameSession()) return;
+      if (Number.isInteger(unreadCount))
+        client.setQueryData(
+          bellKey,
+          (cached: { unreadCount: number } | undefined) => cached && { ...cached, unreadCount },
+        );
+      // Refresh the active list and dashboard, including notifications delivered while marking as read.
+      void client.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[1] === owner &&
+          (String(queryKey[0]).startsWith('/notifications?') || queryKey[0] === '/dashboard'),
+      });
+      if (link && mounted.current) navigate(link);
+    },
+    onError: (error: Error) => {
+      if (mounted.current) message.error(error.message);
+    },
+  });
   return (
     <>
       <PageTitle
@@ -967,15 +1046,32 @@ export function Notifications() {
         extra={
           <Button
             icon={<CheckCheck size={16} />}
-            loading={action.isPending}
-            onClick={() => action.mutate({ path: '/notifications/read-all' })}
+            loading={mark.isPending && !mark.variables?.id}
+            disabled={mark.isPending || !query.isSuccess || !query.data?.unreadCount}
+            title="将当前空间内本人的全部通知标为已读"
+            onClick={() => mark.mutate({})}
           >
             全部标为已读
           </Button>
         }
       />
-      <div className="filter-bar">
+      <div className="filter-bar notification-filters" role="group" aria-label="通知筛选">
+        <Radio.Group
+          aria-label="阅读状态"
+          optionType="button"
+          buttonStyle="solid"
+          value={unread}
+          onChange={(event) => {
+            setUnread(event.target.value);
+            setPage(1);
+          }}
+          options={[
+            { value: false, label: '全部' },
+            { value: true, label: '仅看未读' },
+          ]}
+        />
         <Select
+          aria-label="消息类型"
           value={type}
           onChange={(value) => {
             setType(value);
@@ -1010,7 +1106,8 @@ export function Notifications() {
                     <Button
                       size="small"
                       type="text"
-                      onClick={() => action.mutate({ path: `/notifications/${n.id}/read` })}
+                      disabled={mark.isPending}
+                      onClick={() => mark.mutate({ id: n.id })}
                     >
                       标为已读
                     </Button>
@@ -1019,10 +1116,8 @@ export function Notifications() {
                     <Button
                       size="small"
                       type="link"
-                      onClick={async () => {
-                        await action.mutateAsync({ path: `/notifications/${n.id}/read` });
-                        navigate(n.path || n.link);
-                      }}
+                      disabled={mark.isPending}
+                      onClick={() => mark.mutate({ id: n.id, link: n.path || n.link })}
                     >
                       查看详情
                       <ArrowUpRight size={13} />
@@ -1032,7 +1127,7 @@ export function Notifications() {
               </div>
             ))
           ) : (
-            <EmptyState description="暂无消息通知" />
+            <EmptyState description={unread ? '当前筛选下没有未读通知' : '暂无消息通知'} />
           )}
           {query.data?.total > 15 && (
             <div className="pagination-buttons">

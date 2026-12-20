@@ -136,13 +136,13 @@ test('空key功能不可用，Tavily独立key不伪装AI已接通，配置无需
     },
   );
 });
-test('默认使用DeepSeek与独立Tavily配置，拒绝DeepSeek不支持的输出格式', () => {
+test('默认分析与搜索共用DeepSeek配置，拒绝DeepSeek不支持的输出格式', () => {
   const config = parseAiConfiguration('{}');
   assert.equal(config.ai.apiStyle, 'deepseek');
   assert.equal(config.ai.baseUrl, 'https://api.deepseek.com');
   assert.equal(config.ai.model, 'deepseek-flash');
   assert.equal(config.ai.structuredOutput, 'json_object');
-  assert.equal(config.webSearch.provider, 'tavily');
+  assert.equal(config.webSearch.provider, 'deepseek');
   assert.equal(config.ai.apiKey, '');
   assert.equal(config.webSearch.tavily.apiKey, '');
   assert.throws(() => parseAiConfiguration('ai: {apiStyle: deepseek, structuredOutput: json_schema}'));
@@ -426,6 +426,76 @@ test('Tavily结果按来源返回真实摘录、去重、过滤危险链接并�
   );
 });
 
+test('DeepSeek搜索共用AI密钥并保存真实摘录引用，兼容v1根地址且过滤私有与重复来源', async () => {
+  for (const suffix of ['', '/v1', '/v1/']) {
+    let captured: any;
+    await server(
+      async (req, res) => {
+        assert.equal(req.url, '/v1/tools/search');
+        assert.equal(req.headers.authorization, 'Bearer fixture-secret');
+        captured = await body(req);
+        res.setHeader('content-type', 'application/json');
+        res.end(
+          JSON.stringify({
+            results: [
+              { url: 'https://example.edu/lesson', title: '<b>例题</b>', snippet: '<p>实际检索摘录</p>' },
+              { url: 'https://example.edu/lesson', title: '重复' },
+              { url: 'http://127.0.0.1/private', snippet: 'private' },
+              { url: 'https://other.edu/lesson', snippet: 'outside domain' },
+              { url: 'https://example.edu/next', snippet: 'second' },
+            ],
+          }),
+        );
+      },
+      async (url) =>
+        withConfig(
+          {
+            ai: { baseUrl: url + suffix, apiKey: 'fixture-secret' },
+            webSearch: { maxResults: 1, allowedDomains: ['example.edu'] },
+          },
+          async (c) => {
+            assert.equal(c.status().search.available, true);
+            const result = await new AiGateway(c).search('加法 例题');
+            assert.deepEqual(captured, { query: '加法 例题', count: 1, need_content: false });
+            assert.equal(result.provider, 'deepseek');
+            assert.equal(result.sources.length, 1);
+            assert.equal(result.sources[0].title, '例题');
+            assert.equal(result.sources[0].snippet, '实际检索摘录');
+            assert.equal(result.citations[0].sourceId, result.sources[0].id);
+            assert.equal(result.summary.slice(result.citations[0].start, result.citations[0].end), '[1]');
+            assert.ok(!JSON.stringify(result).includes('fixture-secret'));
+          },
+        ),
+    );
+  }
+});
+test('DeepSeek搜索真实空结果、错误响应与停用状态保持可核验', async () => {
+  for (const [status, payload] of [
+    [200, { results: [] }],
+    [200, { answer: 'unverified' }],
+    [401, { error: 'fixture-secret' }],
+  ] as const) {
+    await server(
+      (_req, res) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(payload));
+      },
+      async (url) =>
+        withConfig({ ai: { baseUrl: url, apiKey: 'fixture-secret' } }, async (c) => {
+          const gateway = new AiGateway(c);
+          if ('results' in payload) {
+            const result = await gateway.search('练习');
+            assert.deepEqual(result.sources, []);
+            assert.deepEqual(result.citations, []);
+          } else await assert.rejects(gateway.search('练习'), safeError(status === 401 ? 503 : 502));
+        }),
+    );
+  }
+  await withConfig({ ai: { apiKey: 'fixture-secret', enabled: false } }, async (c) => {
+    assert.equal(c.status().search.available, false);
+    await assert.rejects(new AiGateway(c).search('练习'), safeError(503));
+  });
+});
 test('引用来源严格遵守maxResults，移除不可保留引用的综合正文，保留网页章节链接', () => {
   const config = parseAiConfiguration('webSearch: {maxResults: 1}');
   const result = parseOpenAiSearch(

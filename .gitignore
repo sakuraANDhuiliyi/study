@@ -4,6 +4,11 @@ dist/
 .env.*.local
 config.yaml
 config.local.yaml
+deploy/judge0/judge0.conf
+deploy/judge0/judge0.conf.*
+!deploy/judge0/judge0.conf.example
+deploy/judge0/.env
+deploy/judge0/.startup.lock
 .data/
 uploads/
 coverage/
@@ -14,3 +19,8 @@ playwright-report/
 .DS_Store
 deploy/livekit/livekit.yaml
 deploy/livekit/.env
+
+# Private Firebase push configuration
+google-services*.json
+*firebase-adminsdk*.json
+*service-account*.json

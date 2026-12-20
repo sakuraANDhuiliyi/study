@@ -372,6 +372,7 @@ model GradeAppeal {
   reason     String
   status     String @default("pending")
   resolution String?
+  decision   String?
   resolvedBy String?
   resolvedAt DateTime? @db.Timestamptz(3)
   createdAt  DateTime @default(now()) @db.Timestamptz(3)

@@ -10,7 +10,7 @@ import { Actor } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../common/prisma.service';
 import { noteInput, noteQuery, noteDelete } from './notes.schemas';
-import { canUseStandalone, lessonNotesFrom, listCombinedNotes } from './note-list';
+import { canUseStandalone, lessonNotesFrom, listCombinedNotes, NOTE_EXPORT_LIMIT } from './note-list';
 import {
   combinedNoteQuery,
   standaloneCreate,
@@ -86,6 +86,31 @@ export class NotesService {
   listCombined(actor: Actor, input: unknown) {
     const q = combinedNoteQuery.parse(input);
     return this.scoped(actor, (tx, auth, current) => listCombinedNotes(tx, auth, current, q));
+  }
+
+  exportMarkdown(actor: Actor, input: unknown) {
+    const filters = combinedNoteQuery.omit({ page: true, pageSize: true }).parse(input);
+    return this.scoped(actor, async (tx, auth, current) => {
+      const { items } = await listCombinedNotes(
+        tx,
+        auth,
+        current,
+        { ...filters, page: 1, pageSize: NOTE_EXPORT_LIMIT },
+        'export',
+      );
+      await tx.auditLog.create({
+        data: {
+          organizationId: current.organizationId,
+          userId: current.id,
+          action: 'note.export',
+          resourceType: 'Note',
+          resourceId: current.id,
+          requestId: current.requestId,
+          details: { count: items.length, source: filters.source },
+        },
+      });
+      return { items };
+    });
   }
 
   private standalone<T>(
@@ -206,13 +231,35 @@ export class NotesService {
         });
         return { ...source, note };
       }
+      const before = await tx.lessonNote.findFirst({
+        where: { ...where, id: d.noteId, revision: d.revision },
+        select: { updatedAt: true },
+      });
       const result = await tx.lessonNote.updateMany({
         where: { ...where, id: d.noteId, revision: d.revision },
         data: { body: d.body, pinned: d.pinned, revision: { increment: 1 } },
       });
       if (result.count !== 1)
         throw new ConflictException('笔记已在其他页面更新，请先载入最新版本；当前输入尚未覆盖');
-      return { ...source, note: await tx.lessonNote.findFirstOrThrow({ where }) };
+      const note = await tx.lessonNote.findFirstOrThrow({ where });
+      const event = {
+        organizationId: actor.organizationId,
+        userId: actor.id,
+        action: 'note.lesson.update',
+        resourceType: 'LessonNote',
+        resourceId: note.id,
+      };
+      // Older lesson notes have only their creation and last save time. Retain that known
+      // last edit when it would otherwise be overwritten by the first tracked edit.
+      if (
+        before &&
+        d.revision > 1 &&
+        !(await tx.auditLog.findFirst({ where: event, select: { id: true } }))
+      ) {
+        await tx.auditLog.create({ data: { ...event, createdAt: before.updatedAt } });
+      }
+      await tx.auditLog.create({ data: { ...event, createdAt: note.updatedAt, requestId: actor.requestId } });
+      return { ...source, note };
     });
   }
   async remove(actor: Actor, lessonId: string, body: unknown) {

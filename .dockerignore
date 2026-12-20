@@ -7,7 +7,10 @@ node_modules
 config.yaml
 config.local.yaml
 deploy/judge0/judge0.conf
+deploy/judge0/judge0.conf.*
+!deploy/judge0/judge0.conf.example
 deploy/judge0/.env
+deploy/judge0/.startup.lock
 .data
 uploads
 test-results

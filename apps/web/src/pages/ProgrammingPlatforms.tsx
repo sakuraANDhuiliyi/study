@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { Alert, Button, Spin } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RouteButton } from '../components/RouteButton';
 import { useAuth } from '../auth';
 import { api, send, ApiError, getCsrf, type User } from '../api';
 import { PageTitle, QueryState } from '../components/shared';
@@ -48,9 +49,7 @@ export function AndroidProgramming() {
             <Button loading={status.isFetching} onClick={() => void status.refetch()}>
               刷新状态
             </Button>
-            <Link to="/programming">
-              <Button>返回网站工作室</Button>
-            </Link>
+            <RouteButton to="/programming">返回网站工作室</RouteButton>
           </>
         }
       />
@@ -124,9 +123,7 @@ function SiteContent({ id }: { id: string }) {
         description="本站子目录运行当前保存的网站版本。"
         extra={
           <>
-            <Link to={`/programming/${id}`}>
-              <Button>编辑网站</Button>
-            </Link>
+            <RouteButton to={`/programming/${id}`}>编辑网站</RouteButton>
             <Button onClick={() => setReload((x) => x + 1)}>重新运行</Button>
           </>
         }

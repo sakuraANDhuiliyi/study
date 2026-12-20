@@ -1,5 +1,6 @@
 .training-plans {
   scroll-margin-top: 24px;
+  margin-bottom: 18px;
 }
 .training-plans-heading {
   gap: 16px;
@@ -7,11 +8,19 @@
 }
 .training-plan-capacity,
 .training-plan-help {
-  color: var(--text-secondary, #667085);
+  color: var(--text-secondary, var(--ui-muted));
   font-size: 13px;
 }
 .training-plan-capacity {
-  margin-bottom: 14px;
+  margin: 0 clamp(16px, 2vw, 24px) 12px;
+}
+.training-plan-empty {
+  margin: 0 clamp(16px, 2vw, 24px) 24px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-muted);
+  font-size: 13px;
 }
 .training-plan-grid {
   display: grid;
@@ -21,9 +30,9 @@
 .training-plan-card {
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--border-color, #e6e9f0);
+  border: 1px solid var(--border-color, var(--ui-border-light));
   border-radius: 14px;
-  background: var(--surface, #fff);
+  background: var(--surface, var(--ui-surface));
 }
 .training-plan-title {
   display: flex;
@@ -39,7 +48,7 @@
 .training-plan-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text-secondary, #667085);
+  color: var(--text-secondary, var(--ui-muted));
 }
 .training-plan-progress {
   margin: 14px 0;
@@ -71,7 +80,7 @@
 .training-plan-status {
   white-space: nowrap;
   font-size: 12px;
-  color: var(--text-secondary, #667085);
+  color: var(--text-secondary, var(--ui-muted));
 }
 .training-plan-actions {
   display: flex;
@@ -108,7 +117,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--border-color, #e6e9f0);
+  border-bottom: 1px solid var(--border-color, var(--ui-border-light));
 }
 .training-plan-order li > span {
   min-width: 0;
@@ -120,8 +129,8 @@
 .training-plan-navigation {
   margin: 14px 0;
   padding: 14px 18px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border-color, #e6e9f0);
+  background: var(--surface, var(--ui-surface));
+  border: 1px solid var(--border-color, var(--ui-border-light));
   border-radius: 12px;
 }
 .training-plan-navigation > div,
@@ -130,7 +139,7 @@
 }
 .training-plan-navigation strong + span {
   margin: 5px 0 10px;
-  color: var(--text-secondary, #667085);
+  color: var(--text-secondary, var(--ui-muted));
   font-size: 13px;
 }
 .training-plan-navigation strong {

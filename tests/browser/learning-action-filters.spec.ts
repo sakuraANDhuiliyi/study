@@ -1,5 +1,6 @@
 // MOCK filtering/picker/CAS/auth contracts only; no real SQL/course qualification or lifecycle proof.
 // Actual SQL membership, deadline and snapshot rules belong to HTTP/live checks.
+import { checkNativeIndicator } from './native-select-check';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 test.use({ timezoneId: 'America/Los_Angeles', actionTimeout: 15000 });
@@ -171,6 +172,7 @@ async function fixture(
   let nextPicker: Gate | null = null,
     pickerStatus = 200;
   let readStatus: number | undefined = options.failInitial ? 500 : undefined;
+  let actionServiceStatus = 200;
   const calls: {
     method: string;
     path: string;
@@ -412,7 +414,7 @@ async function fixture(
           upcomingEnd: '2027-01-07T16:00:00Z',
         },
       };
-      const status = readStatus ?? 200;
+      const status = readStatus ?? actionServiceStatus;
       readStatus = undefined;
       let held: Gate | null = null;
       if (nextRead && (!nextRead.bucket || nextRead.bucket === bucket)) {
@@ -500,6 +502,9 @@ async function fixture(
     holdWrite: (status?: number) => gate('write', undefined, status),
     failRead(status = 500) {
       readStatus = status;
+    },
+    setActionStatus(status: number) {
+      actionServiceStatus = status;
     },
     change() {
       const item = items.find((item) => item.id === 'personal-a')!;
@@ -813,10 +818,15 @@ test('403跨filter/桶/路由撤回旧行及名称，500不复活，同body新20
   await expect(board(page).getByRole('combobox', { name: '学习行动课程' })).toHaveValue('course-a');
   await page.getByRole('link', { name: '我的笔记', exact: true }).click();
   await expect(board(page)).toHaveCount(0);
-  state.failRead(500);
+  state.setActionStatus(500);
+  const unavailable = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === '/api/planner/actions' && reply.status() === 500,
+  );
   await page.getByRole('link', { name: '学习工作台', exact: true }).click();
+  await unavailable;
   await expect(board(page).getByTestId(/^learning-action-/)).toHaveCount(0);
   await expect(board(page).getByRole('button', { name: '刷新学习行动清单' })).toBeEnabled();
+  state.setActionStatus(200);
   await board(page).getByRole('button', { name: '重试加载学习行动' }).click();
   await expect(card(page, 'personal', 'personal-a')).toBeVisible();
 });
@@ -1037,4 +1047,21 @@ test('真实教师角色切换隐藏学生筛选，旧picker401实际到达不�
   await expect(page.getByRole('heading', { name: '教学工作台', exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__filterExpiry)).toBe(expiry);
   await expect(page.locator('main')).not.toContainText('LATE_COURSE_BODY');
+});
+
+test('移动端来源与课程筛选在深浅主题和强制颜色模式仅显示一支箭头', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page);
+  const loaded = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/planner/actions' && response.ok(),
+  );
+  await page.goto('/');
+  await loaded;
+  await expect(board(page)).toBeVisible();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const name of ['学习行动来源', '学习行动课程']) {
+      await checkNativeIndicator(page, board(page).getByRole('combobox', { name, exact: true }));
+    }
+  }
 });

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useLayoutEffect, useState, useRef } from 'react';
 import {
   Button,
   Form,
@@ -21,6 +21,10 @@ import {
 } from 'antd';
 import {
   BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  List,
   Plus,
   ArrowRight,
   Clock,
@@ -32,12 +36,15 @@ import {
   Upload as UploadIcon,
 } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { RouteButton } from '../components/RouteButton';
 import { useAuth } from '../auth';
 import { api, useData, useAction, isTeacher, isAdmin, date, label, queryString } from '../api';
 import { EmptyState, PageTitle, Panel, QueryState, RichContent, Status } from '../components/shared';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { RemoteSelect } from '../components/RemoteSelect';
-import { LessonNote } from '../components/LessonNote';
+import { LessonNote, type NoteNavigationGuard } from '../components/LessonNote';
+import { readingPosition } from '../components/course-reading';
+import './course-reader.css';
 export function Courses() {
   const { user } = useAuth();
   const catalog = useData('/catalog');
@@ -110,10 +117,7 @@ export function Courses() {
                 {c.coverUrl ? (
                   <img src={c.coverUrl} alt="" />
                 ) : (
-                  <>
-                    <BookOpen size={44} strokeWidth={1.5} />
-                    <span>{c.category || '知识 · 实践'}</span>
-                  </>
+                  <BookOpen size={44} strokeWidth={1.5} aria-hidden />
                 )}
                 <div className="course-status">
                   <Status value={c.status} />
@@ -241,11 +245,40 @@ export function CourseDetail() {
   const [kind, setKind] = useState('student');
   const { message } = App.useApp();
   const chapters = c?.chapters || [];
-  const availableLessons = chapters.flatMap((x: any) => x.lessons);
-  const requestedLesson = lessonParams.get('lesson');
-  const lesson = requestedLesson
-    ? availableLessons.find((x: any) => x.id === requestedLesson)
-    : availableLessons[0];
+  const {
+    current: lesson,
+    previous,
+    next,
+    number,
+    total,
+  } = readingPosition<any>(chapters, lessonParams.get('lesson'));
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const lessonHeading = useRef<HTMLHeadingElement>(null);
+  const focusLesson = useRef(false);
+  const guard = useRef<NoteNavigationGuard>(null);
+  function selectLesson(lessonId: string) {
+    const go = () => {
+      setDirectoryOpen(false);
+      if (lessonId === lesson?.id) {
+        lessonHeading.current?.focus();
+        return;
+      }
+      focusLesson.current = true;
+      setLessonParams((params) => {
+        const updated = new URLSearchParams(params);
+        updated.set('lesson', lessonId);
+        return updated;
+      });
+    };
+    if (lessonId !== lesson?.id && guard.current) guard.current(go);
+    else go();
+  }
+  useLayoutEffect(() => {
+    if (!focusLesson.current || !lessonHeading.current) return;
+    focusLesson.current = false;
+    lessonHeading.current.focus({ preventScroll: true });
+    lessonHeading.current.scrollIntoView({ block: 'start' });
+  }, [lesson?.id]);
   async function save(values: any) {
     let path = `/courses/${id}`;
     let method = 'PATCH';
@@ -309,7 +342,9 @@ export function CourseDetail() {
               canEdit && (
                 <Space>
                   <Status value={c.status} />
-                  <Button onClick={() => open('edit', c)}>编辑课程</Button>
+                  <Button type="primary" onClick={() => open('edit', c)}>
+                    编辑课程
+                  </Button>
                   <Popconfirm
                     title={
                       c.status === 'PUBLISHED'
@@ -324,7 +359,9 @@ export function CourseDetail() {
                       })
                     }
                   >
-                    <Button type="primary">{c.status === 'PUBLISHED' ? '下架课程' : '发布课程'}</Button>
+                    <Button danger={c.status === 'PUBLISHED'}>
+                      {c.status === 'PUBLISHED' ? '下架课程' : '发布课程'}
+                    </Button>
                   </Popconfirm>
                   <Popconfirm
                     title="归档后课程内容与配置不可再修改，历史访问保留。确认归档？"
@@ -351,16 +388,20 @@ export function CourseDetail() {
               <Clock size={17} />
               {c.progress?.total ?? chapters.flatMap((x: any) => x.lessons).length} 个课时
             </span>
-            <span>
-              <Users size={17} />
-              {c.memberCount || 0} 位成员
-            </span>
-            <div>
+            {teacher && typeof c.memberCount === 'number' && (
               <span>
-                已完成 {c.progress?.completed || 0} / {c.progress?.total || 0}
+                <Users size={17} />
+                {c.memberCount} 位成员
               </span>
-              <Progress percent={c.progress?.percent || 0} size="small" style={{ width: 150 }} />
-            </div>
+            )}
+            {!teacher && (
+              <div>
+                <span>
+                  已完成 {c.progress?.completed || 0} / {c.progress?.total || 0}
+                </span>
+                <Progress percent={c.progress?.percent || 0} size="small" style={{ width: 150 }} />
+              </div>
+            )}
           </div>
           <Tabs
             defaultActiveKey="content"
@@ -371,9 +412,9 @@ export function CourseDetail() {
                 children: (
                   <Panel title="课程直播课堂">
                     <p>观看课程直播，与老师开麦、开摄像头互动，或共享实践中的问题。</p>
-                    <Link to={`/live?courseId=${id}`}>
-                      <Button type="primary">查看课程直播</Button>
-                    </Link>
+                    <RouteButton to={`/live?courseId=${id}`} type="primary">
+                      查看课程直播
+                    </RouteButton>
                   </Panel>
                 ),
               },
@@ -381,106 +422,125 @@ export function CourseDetail() {
                 key: 'content',
                 label: '课程内容',
                 children: (
-                  <div className="learning-layout">
-                    <Panel
-                      title="课程目录"
-                      extra={
-                        canEdit && (
-                          <Button
-                            size="small"
-                            type="text"
-                            icon={<Plus size={16} />}
-                            onClick={() => open('chapter')}
-                          >
-                            章节
-                          </Button>
-                        )
-                      }
-                      className="lesson-sidebar"
-                    >
-                      {chapters.length ? (
-                        <Collapse
-                          defaultActiveKey={chapters.map((x: any) => x.id)}
-                          ghost
-                          items={chapters.map((chapter: any, index: number) => ({
-                            key: chapter.id,
-                            label: (
-                              <div className="list-title-line">
-                                <strong>
-                                  {String(index + 1).padStart(2, '0')}　{chapter.title}
-                                </strong>
-                                {canEdit && (
-                                  <Button
-                                    type="text"
-                                    size="small"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setChapterId(chapter.id);
-                                      open('chapter-edit', chapter);
-                                    }}
-                                  >
-                                    编辑
-                                  </Button>
-                                )}
-                              </div>
-                            ),
-                            children: (
-                              <>
-                                <div className="lesson-links">
-                                  {chapter.lessons?.map((l: any) => (
-                                    <button
-                                      className={`lesson-link ${lesson?.id === l.id ? 'selected' : ''}`}
-                                      key={l.id}
-                                      onClick={() =>
-                                        setLessonParams((previous) => {
-                                          const next = new URLSearchParams(previous);
-                                          next.set('lesson', l.id);
-                                          return next;
-                                        })
-                                      }
-                                    >
-                                      {l.progress?.completed ? (
-                                        <CheckCircle2 size={16} />
-                                      ) : l.type === 'VIDEO' ? (
-                                        <PlayCircle size={16} />
-                                      ) : (
-                                        <FileText size={16} />
-                                      )}
-                                      <span>{l.title}</span>
-                                      {l.opensAt && new Date(l.opensAt) > new Date() && <Tag>未开放</Tag>}
-                                    </button>
-                                  ))}
-                                </div>
-                                {canEdit && (
-                                  <Button
-                                    type="text"
-                                    size="small"
-                                    icon={<Plus size={13} />}
-                                    onClick={() => {
-                                      setChapterId(chapter.id);
-                                      open('lesson');
-                                    }}
-                                  >
-                                    添加课时
-                                  </Button>
-                                )}
-                              </>
-                            ),
-                          }))}
-                        />
-                      ) : (
-                        <EmptyState description="课程内容正在筹备" />
-                      )}
-                    </Panel>
+                  <div className="learning-layout course-reader">
+                    <div className="course-directory">
+                      <button
+                        type="button"
+                        className="course-directory-toggle"
+                        aria-expanded={directoryOpen}
+                        aria-controls="course-directory-lessons"
+                        onClick={() => setDirectoryOpen(!directoryOpen)}
+                      >
+                        <List size={19} aria-hidden />
+                        <span>
+                          <strong>课程目录</strong>
+                          {lesson && (
+                            <small>
+                              第 {number} / {total} 节 · {lesson.title}
+                            </small>
+                          )}
+                        </span>
+                        <ChevronDown size={17} aria-hidden />
+                      </button>
+                      <div id="course-directory-lessons" className={directoryOpen ? 'is-open' : ''}>
+                        <Panel
+                          title="课程目录"
+                          extra={
+                            canEdit && (
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<Plus size={16} />}
+                                onClick={() => open('chapter')}
+                              >
+                                章节
+                              </Button>
+                            )
+                          }
+                          className="lesson-sidebar"
+                        >
+                          {chapters.length ? (
+                            <Collapse
+                              defaultActiveKey={chapters.map((x: any) => x.id)}
+                              ghost
+                              items={chapters.map((chapter: any, index: number) => ({
+                                key: chapter.id,
+                                label: (
+                                  <div className="list-title-line">
+                                    <strong>
+                                      {String(index + 1).padStart(2, '0')}　{chapter.title}
+                                    </strong>
+                                    {canEdit && (
+                                      <Button
+                                        type="text"
+                                        size="small"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setChapterId(chapter.id);
+                                          open('chapter-edit', chapter);
+                                        }}
+                                      >
+                                        编辑
+                                      </Button>
+                                    )}
+                                  </div>
+                                ),
+                                children: (
+                                  <>
+                                    <div className="lesson-links">
+                                      {chapter.lessons?.map((l: any) => (
+                                        <button
+                                          className={`lesson-link ${lesson?.id === l.id ? 'selected' : ''}`}
+                                          key={l.id}
+                                          aria-current={lesson?.id === l.id ? 'step' : undefined}
+                                          onClick={() => selectLesson(l.id)}
+                                        >
+                                          {l.progress?.completed ? (
+                                            <CheckCircle2 size={16} />
+                                          ) : l.type === 'VIDEO' ? (
+                                            <PlayCircle size={16} />
+                                          ) : (
+                                            <FileText size={16} />
+                                          )}
+                                          <span>{l.title}</span>
+                                          {l.opensAt && new Date(l.opensAt) > new Date() && <Tag>未开放</Tag>}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    {canEdit && (
+                                      <Button
+                                        type="text"
+                                        size="small"
+                                        icon={<Plus size={13} />}
+                                        onClick={() => {
+                                          setChapterId(chapter.id);
+                                          open('lesson');
+                                        }}
+                                      >
+                                        添加课时
+                                      </Button>
+                                    )}
+                                  </>
+                                ),
+                              }))}
+                            />
+                          ) : (
+                            <EmptyState description="课程内容正在筹备" />
+                          )}
+                        </Panel>
+                      </div>
+                    </div>
                     <Panel className="lesson-view">
                       {lesson ? (
                         <>
                           <div className="lesson-eyebrow">
                             <Tag bordered={false}>{label(lesson.type)}</Tag>
-                            <span>按课时完成情况记录学习进度</span>
+                            {!teacher && <span>按课时完成情况记录学习进度</span>}
                           </div>
                           <div className="list-title-line">
-                            <h2>{lesson.title}</h2>
+                            <h2 ref={lessonHeading} tabIndex={-1}>
+                              {lesson.title}
+                            </h2>
                             {canEdit && (
                               <Button type="link" onClick={() => open('lesson-edit', lesson)}>
                                 编辑课时
@@ -492,7 +552,10 @@ export function CourseDetail() {
                           ) : (
                             <>
                               <div className="lesson-content">
-                                <RichContent content={lesson.content || '请学习本课时提供的课程资源。'} />
+                                <RichContent
+                                  precedingTitle={lesson.title}
+                                  content={lesson.content || '请学习本课时提供的课程资源。'}
+                                />
                               </div>
                               {resourceUrl && lesson.type === 'VIDEO' ? (
                                 <video
@@ -556,7 +619,7 @@ export function CourseDetail() {
                                   <h3>本课时学习任务</h3>
                                   <Space wrap>
                                     {lesson.relatedTasks.map((task: any, i: number) => (
-                                      <Link
+                                      <RouteButton
                                         key={task.type + task.id}
                                         to={
                                           task.type === 'practice'
@@ -564,20 +627,18 @@ export function CourseDetail() {
                                             : `/${task.type === 'exam' ? 'exams' : 'assignments'}/${task.id}`
                                         }
                                       >
-                                        <Button>
-                                          {task.type === 'practice'
-                                            ? '章节练习'
-                                            : task.type === 'exam'
-                                              ? '关联考试'
-                                              : '关联作业'}{' '}
-                                          {i + 1}
-                                        </Button>
-                                      </Link>
+                                        {task.type === 'practice'
+                                          ? '章节练习'
+                                          : task.type === 'exam'
+                                            ? '关联考试'
+                                            : '关联作业'}{' '}
+                                        {i + 1}
+                                      </RouteButton>
                                     ))}
                                   </Space>
                                 </div>
                               )}
-                              <LessonNote key={lesson.id} lessonId={lesson.id} />
+                              <LessonNote key={lesson.id} lessonId={lesson.id} navigationGuard={guard} />
                               <div className="lesson-bottom">
                                 <span>
                                   <CheckCircle2 size={16} />
@@ -610,9 +671,29 @@ export function CourseDetail() {
                               </div>
                             </>
                           )}
+                          <nav aria-label="连续学习" className="lesson-navigation">
+                            <button
+                              type="button"
+                              disabled={!previous}
+                              onClick={() => selectLesson(previous.id)}
+                            >
+                              <ChevronLeft size={18} aria-hidden />
+                              <span>
+                                <strong>上一节</strong>
+                                {previous && <small>{previous.title}</small>}
+                              </span>
+                            </button>
+                            <button type="button" disabled={!next} onClick={() => selectLesson(next.id)}>
+                              <span>
+                                <strong>下一节</strong>
+                                {next && <small>{next.title}</small>}
+                              </span>
+                              <ChevronRight size={18} aria-hidden />
+                            </button>
+                          </nav>
                         </>
                       ) : (
-                        <EmptyState description="请选择左侧课时开始学习" />
+                        <EmptyState description="请选择目录中的可用课时" />
                       )}
                     </Panel>
                   </div>
@@ -623,63 +704,67 @@ export function CourseDetail() {
                 label: '课程公告',
                 children: <CourseAnnouncements courseId={id!} teacher={teacher} />,
               },
-              {
-                key: 'members',
-                label: '课程成员',
-                children: (
-                  <Panel
-                    title="课程成员"
-                    extra={
-                      canEdit && (
-                        <Button icon={<Plus size={16} />} onClick={() => open('member')}>
-                          添加成员
-                        </Button>
-                      )
-                    }
-                  >
-                    <Table
-                      rowKey="id"
-                      dataSource={members.data?.items || []}
-                      pagination={{
-                        current: memberPage,
-                        pageSize: 20,
-                        total: members.data?.total || 0,
-                        onChange: setMemberPage,
-                      }}
-                      columns={[
-                        { title: '姓名', render: (_, r: any) => r.user?.name || r.name },
-                        { title: '账号', render: (_, r: any) => r.user?.username || r.username },
-                        {
-                          title: '成员身份',
-                          render: (_, r: any) => (r.kind === 'teacher' ? '授课教师' : '学生'),
-                        },
-                        ...(teacher
-                          ? [
+              ...(teacher
+                ? [
+                    {
+                      key: 'members',
+                      label: '课程成员',
+                      children: (
+                        <Panel
+                          title="课程成员"
+                          extra={
+                            canEdit && (
+                              <Button icon={<Plus size={16} />} onClick={() => open('member')}>
+                                添加成员
+                              </Button>
+                            )
+                          }
+                        >
+                          <Table
+                            rowKey="id"
+                            dataSource={members.data?.items || []}
+                            pagination={{
+                              current: memberPage,
+                              pageSize: 20,
+                              total: members.data?.total || 0,
+                              onChange: setMemberPage,
+                            }}
+                            columns={[
+                              { title: '姓名', render: (_, r: any) => r.user?.name || r.name },
+                              { title: '账号', render: (_, r: any) => r.user?.username || r.username },
                               {
-                                title: '操作',
-                                render: (_: any, r: any) => (
-                                  <Popconfirm
-                                    title="移除此课程成员？历史学习记录将保留。"
-                                    onConfirm={() =>
-                                      action.mutateAsync({
-                                        path: `/courses/${id}/members/${r.userId}?kind=${r.kind}`,
-                                        method: 'DELETE',
-                                      })
-                                    }
-                                  >
-                                    <Button type="link" danger>
-                                      移除
-                                    </Button>
-                                  </Popconfirm>
-                                ),
+                                title: '成员身份',
+                                render: (_, r: any) => (r.kind === 'teacher' ? '授课教师' : '学生'),
                               },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  </Panel>
-                ),
-              },
+                              ...(teacher
+                                ? [
+                                    {
+                                      title: '操作',
+                                      render: (_: any, r: any) => (
+                                        <Popconfirm
+                                          title="移除此课程成员？历史学习记录将保留。"
+                                          onConfirm={() =>
+                                            action.mutateAsync({
+                                              path: `/courses/${id}/members/${r.userId}?kind=${r.kind}`,
+                                              method: 'DELETE',
+                                            })
+                                          }
+                                        >
+                                          <Button type="link" danger>
+                                            移除
+                                          </Button>
+                                        </Popconfirm>
+                                      ),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        </Panel>
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: 'activities',
                 label: '学习任务',

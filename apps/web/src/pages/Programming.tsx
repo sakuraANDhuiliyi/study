@@ -6,12 +6,14 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   Empty,
   Input,
   List,
   Modal,
   Pagination,
   Popconfirm,
+  Radio,
   Select,
   Space,
   Spin,
@@ -26,19 +28,21 @@ import {
   Download,
   FileCode2,
   FilePlus2,
-  FolderCode,
+  ExternalLink,
   History,
   Play,
   Plus,
   RefreshCw,
   Save,
+  Search,
   Terminal,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { api, date, send, useData, type User } from '../api';
+import { RouteButton } from '../components/RouteButton';
+import { api, date, queryString, send, useData, type User } from '../api';
 import { useAuth } from '../auth';
 import { PageTitle, QueryState, useUnsavedWarning } from '../components/shared';
 import { ProgrammingEditor } from './ProgrammingEditor';
@@ -96,6 +100,31 @@ type AiDraft = {
 };
 type AiDraftSummary = Omit<AiDraft, 'files' | 'plan' | 'teaching'>;
 type Preview = { url: string; expiresAt: string; nonce: string };
+async function requestPreview(
+  projectPath: string,
+  revision: number,
+  files: ProjectFile[],
+  origin: string,
+  signal?: AbortSignal,
+) {
+  const result = await api<Preview>(`${projectPath}/preview`, {
+    method: 'POST',
+    body: JSON.stringify({ revision, files }),
+    signal,
+  });
+  const url = new URL(result.url);
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.origin !== new URL(origin).origin ||
+    url.username ||
+    url.password ||
+    !Number.isFinite(Date.parse(result.expiresAt)) ||
+    typeof result.nonce !== 'string' ||
+    !result.nonce
+  )
+    throw new Error('预览地址无效，请检查预览服务配置。');
+  return result;
+}
 type PreviewLog = { id: number; level: string; text: string };
 const draftLabels = { pending: '生成中', ready: '待审阅', failed: '生成失败', applied: '已应用' };
 const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -213,7 +242,7 @@ export function Programming() {
   const { identity } = useProgrammingOwner();
   const status = useData<ProgrammingStatus>('/programming/status');
   return (
-    <div className="programming-page">
+    <div className={`programming-page ${id ? 'programming-workbench' : 'programming-library'}`}>
       <QueryState query={status}>
         {status.data &&
           (id ? (
@@ -229,8 +258,19 @@ export function Programming() {
 function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
   const { captureOwner } = useProgrammingOwner();
   const [page, setPage] = useState(1);
-  const projects = useData<{ items: ProjectSummary[]; total: number; page: number; pageSize: number }>(
-    `/programming/projects?page=${page}&pageSize=9`,
+  const [keyword, setKeyword] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const next = keyword.trim();
+    if (next === search) return;
+    const timer = window.setTimeout(() => {
+      setSearch(next);
+      setPage(1);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [keyword, search]);
+  const projects = useData<{ items: ProjectSummary[]; total: number; ownedTotal?: number }>(
+    `/programming/projects?${queryString({ page, pageSize: 9, search })}`,
   );
   const templates = useData<{ items: Template[] }>('/programming/templates');
   const [creating, setCreating] = useState(false);
@@ -243,7 +283,8 @@ function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
   const [importError, setImportError] = useState('');
   const [readingBackup, setReadingBackup] = useState(false);
   const importRead = useRef(0);
-  const projectLimit = (projects.data?.total || 0) >= status.limits.maxProjects;
+  const projectLimit =
+    !projects.data || (projects.data.ownedTotal ?? projects.data.total) >= status.limits.maxProjects;
   const { message } = App.useApp();
   const navigate = useNavigate();
   async function create() {
@@ -317,17 +358,14 @@ function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
   return (
     <>
       <PageTitle
-        eyebrow="BUILD & LEARN"
         title="编程工作室"
-        description="网站工作室：编辑和生成网站，在本站子目录运行；Android App 工作室支持原生项目与 APK 下载。"
+        description="管理学习空间中的网站项目，编辑源码、预览效果或导入备份。"
         extra={
           <Space wrap>
-            <Link to="/programming/android">
-              <Button>Android App 工作室</Button>
-            </Link>
-            <Link to="/programming/creative">
-              <Button icon={<Sparkles size={16} />}>探索创意广场</Button>
-            </Link>
+            <RouteButton to="/programming/android">Android App 工作室</RouteButton>
+            <RouteButton to="/programming/creative" icon={<Sparkles size={16} />}>
+              探索创意广场
+            </RouteButton>
             <Button
               icon={<Upload size={16} />}
               disabled={projectLimit}
@@ -351,23 +389,18 @@ function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
           </Space>
         }
       />
-      <div className="programming-intro">
-        <div className="programming-intro-icon">
-          <FolderCode size={28} />
-        </div>
-        <div>
-          <strong>写代码、看效果、逐步改进</strong>
-          <p>多文件编辑 · 隔离预览 · AI 辅助编写 · 版本恢复 · 项目复制与备份</p>
-        </div>
-        <Tag color="blue">本地工作区</Tag>
+      <div className="programming-projects-heading">
+        <h2>我的项目</h2>
+        <Input
+          allowClear
+          prefix={<Search size={16} aria-hidden="true" />}
+          aria-label="搜索项目"
+          placeholder="按项目名称搜索"
+          maxLength={160}
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+        />
       </div>
-      <Alert
-        className="programming-local-notice"
-        type="info"
-        showIcon
-        message="网站可在本站子目录运行，项目保存在你的学习空间。"
-        description="打开项目后点击在本站运行，即可在 /programming/sites/项目ID 查看当前保存版本。"
-      />
       <QueryState query={projects}>
         {projects.data?.items.length ? (
           <div className="programming-project-grid">
@@ -389,15 +422,20 @@ function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
           </div>
         ) : projects.data ? (
           <Card>
-            <Empty description="还没有编程项目，从一个模板开始吧。">
-              <Button type="primary" onClick={() => setCreating(true)}>
-                创建第一个项目
-              </Button>
+            <Empty description={search ? '没有匹配的项目' : '还没有编程项目，从一个模板开始吧。'}>
+              {search ? (
+                <Button onClick={() => setKeyword('')}>清除搜索</Button>
+              ) : (
+                <Button type="primary" onClick={() => setCreating(true)}>
+                  创建第一个项目
+                </Button>
+              )}
             </Empty>
           </Card>
         ) : null}
         {!!projects.data?.total && (
           <Pagination
+            hideOnSinglePage
             className="programming-pagination"
             current={page}
             total={projects.data.total}
@@ -527,6 +565,15 @@ function ProgrammingProjects({ status }: { status: ProgrammingStatus }) {
   );
 }
 
+function ToolLabel({ full, short }: { full: string; short: string }) {
+  return (
+    <>
+      <span className="programming-wide-label">{full}</span>
+      <span className="programming-mobile-label">{short}</span>
+    </>
+  );
+}
+
 function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingStatus }) {
   const { captureOwner } = useProgrammingOwner();
   const projectPath = `/programming/projects/${encodeURIComponent(id)}`;
@@ -547,6 +594,10 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
   const [duplicateTitle, setDuplicateTitle] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewFiles, setPreviewFiles] = useState('');
+  const [layout, setLayout] = useState<'split' | 'editor' | 'preview'>('split');
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const lastPreviewStart = useRef(0);
+  const previewGeneration = useRef(0);
   const [now, setNow] = useState(Date.now());
   const [logs, setLogs] = useState<PreviewLog[]>([]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -578,7 +629,8 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
   const activeFile = files.find((file) => file.path === activePath) || files[0];
   const attributionFile = !!saved?.templateId.startsWith('creative:') && activeFile?.path === 'NOTICE.txt';
   const previewExpired = !!preview && Date.parse(preview.expiresAt) <= now;
-  const previewStale = !!preview && previewFiles !== filesKey(files);
+  const currentFilesKey = useMemo(() => filesKey(files), [files]);
+  const previewStale = !!preview && previewFiles !== currentFilesKey;
   const remoteChanged = !!saved && !!query.data && query.data.revision !== saved.revision;
   const projectLimit = (projectCount.data?.total || 0) >= status.limits.maxProjects;
   useUnsavedWarning(dirty);
@@ -595,6 +647,64 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [preview]);
+  useEffect(() => {
+    if (
+      !autoRefresh ||
+      !previewStale ||
+      previewExpired ||
+      !saved ||
+      busy ||
+      fileError ||
+      remoteChanged ||
+      layout === 'editor' ||
+      !status.preview.available
+    )
+      return;
+    const isOwner = captureOwner();
+    const abort = new AbortController();
+    // Leave time between snapshots so sustained typing stays within the preview service's issue quota.
+    const delay = Math.max(750, lastPreviewStart.current + 3500 - Date.now());
+    const timer = window.setTimeout(async () => {
+      if (!isOwner() || busyRef.current) return;
+      lastPreviewStart.current = Date.now();
+      try {
+        const result = await requestPreview(
+          projectPath,
+          saved.revision,
+          files,
+          status.preview.origin,
+          abort.signal,
+        );
+        if (!isOwner() || abort.signal.aborted) return;
+        setPreview(result);
+        setPreviewFiles(currentFilesKey);
+        setLogs([]);
+        setNow(Date.now());
+      } catch (error) {
+        if (!isOwner() || abort.signal.aborted) return;
+        setAutoRefresh(false);
+        message.warning(`自动刷新已暂停，${errorText(error)}`);
+      }
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
+    };
+  }, [
+    autoRefresh,
+    previewStale,
+    previewExpired,
+    saved,
+    busy,
+    fileError,
+    remoteChanged,
+    layout,
+    status.preview.available,
+    status.preview.origin,
+    projectPath,
+    files,
+    currentFilesKey,
+  ]);
   useEffect(() => {
     if (!preview || previewExpired) return;
     const receive = (event: MessageEvent) => {
@@ -716,23 +826,14 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
   function run() {
     if (!saved || fileError || !status.preview.available) return;
     void perform('preview', async (isOwner) => {
-      const result: Preview = await send(`${projectPath}/preview`, { revision: saved.revision, files });
-      if (!isOwner()) return;
-      const url = new URL(result.url);
-      const expected = new URL(status.preview.origin);
-      if (
-        !['http:', 'https:'].includes(url.protocol) ||
-        url.origin !== expected.origin ||
-        url.username ||
-        url.password ||
-        !Number.isFinite(Date.parse(result.expiresAt)) ||
-        typeof result.nonce !== 'string' ||
-        !result.nonce
-      ) {
-        throw new Error('预览地址无效，请检查预览服务配置。');
-      }
+      const generation = previewGeneration.current;
+      lastPreviewStart.current = Date.now();
+      const result = await requestPreview(projectPath, saved.revision, files, status.preview.origin);
+      if (!isOwner() || generation !== previewGeneration.current) return;
       setPreview(result);
-      setPreviewFiles(filesKey(files));
+      setPreviewFiles(currentFilesKey);
+      if (window.matchMedia('(max-width: 767px)').matches) setLayout('preview');
+      else if (layout === 'editor') setLayout('split');
       setLogs([]);
       setNow(Date.now());
     });
@@ -895,13 +996,17 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
       {saved && (
         <>
           <PageTitle
-            eyebrow="PROGRAMMING WORKSPACE"
             title="编程工作区"
-            description="编辑源码并即时预览，AI 生成的修改需要你审阅后应用。"
             extra={
-              <Link to="/programming">
-                <Button icon={<ArrowLeft size={15} />}>项目列表</Button>
-              </Link>
+              <Button
+                icon={<ArrowLeft size={15} />}
+                onClick={() => {
+                  if (!dirty || window.confirm('你有尚未保存或同步的修改，确定离开此页面？'))
+                    navigate('/programming');
+                }}
+              >
+                项目列表
+              </Button>
             }
           />
           <div className="programming-workspace-toolbar">
@@ -917,10 +1022,20 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                 {dirty ? '未保存修改' : `已保存 · 修订 ${saved.revision}`}
               </Tag>
             </div>
-            <Space wrap>
-              <Link to={`/programming/sites/${id}`}>
-                <Button disabled={dirty || !!busy}>在本站运行</Button>
-              </Link>
+            <Radio.Group
+              aria-label="工作区布局"
+              className="programming-layout-picker"
+              size="small"
+              optionType="button"
+              value={layout}
+              onChange={(event) => setLayout(event.target.value)}
+              options={[
+                { value: 'split', label: '分栏' },
+                { value: 'editor', label: '仅编辑' },
+                { value: 'preview', label: '仅预览' },
+              ]}
+            />
+            <div className="programming-primary-actions">
               <Button
                 icon={<Save size={15} />}
                 type="primary"
@@ -938,8 +1053,23 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
               >
                 运行预览
               </Button>
-              <Button icon={<History size={15} />} disabled={!!busy} onClick={() => setVersionsOpen(true)}>
-                版本记录
+            </div>
+            <div className="programming-tools" role="group" aria-label="更多项目操作">
+              <Button
+                aria-label="在本站运行"
+                icon={<ExternalLink size={15} />}
+                disabled={dirty || !!busy}
+                onClick={() => navigate(`/programming/sites/${id}`)}
+              >
+                <ToolLabel full="在本站运行" short="站点" />
+              </Button>
+              <Button
+                aria-label="版本记录"
+                icon={<History size={15} />}
+                disabled={!!busy}
+                onClick={() => setVersionsOpen(true)}
+              >
+                <ToolLabel full="版本记录" short="历史" />
               </Button>
               <Tooltip title={dirty ? '请先保存草稿，再下载源码。' : '下载已保存项目的 ZIP 源码'}>
                 <Button
@@ -949,17 +1079,18 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                   disabled={dirty || !!busy}
                   onClick={exportProject}
                 >
-                  源码 ZIP
+                  <ToolLabel full="源码 ZIP" short="源码" />
                 </Button>
               </Tooltip>
               <Tooltip title="先保存当前修改，再下载可重新导入的 JSON 项目备份">
                 <Button
+                  aria-label="JSON 备份"
                   icon={<Download size={15} />}
                   loading={busy === 'backup'}
                   disabled={!!busy || !!fileError || !title.trim() || pending || remoteChanged}
                   onClick={backupProject}
                 >
-                  JSON 备份
+                  <ToolLabel full="JSON 备份" short="备份" />
                 </Button>
               </Tooltip>
               <Tooltip
@@ -970,6 +1101,7 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                 }
               >
                 <Button
+                  aria-label="复制项目"
                   icon={<Copy size={15} />}
                   disabled={
                     !!busy || !!fileError || !title.trim() || pending || remoteChanged || projectLimit
@@ -979,7 +1111,7 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                     setDuplicateOpen(true);
                   }}
                 >
-                  复制项目
+                  <ToolLabel full="复制项目" short="复制" />
                 </Button>
               </Tooltip>
               <Button
@@ -987,7 +1119,9 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                 icon={<RefreshCw size={15} />}
                 disabled={!!busy}
                 onClick={refreshProject}
-              />
+              >
+                <span className="programming-mobile-label">重载</span>
+              </Button>
               <Popconfirm
                 title="删除整个编程项目？"
                 description="所有源码、版本及 AI 草稿将一并删除。"
@@ -1002,14 +1136,11 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                   })
                 }
               >
-                <Button
-                  aria-label="删除项目"
-                  danger
-                  icon={<Trash2 size={15} />}
-                  disabled={!!busy || pending}
-                />
+                <Button aria-label="删除项目" danger icon={<Trash2 size={15} />} disabled={!!busy || pending}>
+                  <span className="programming-mobile-label">删除</span>
+                </Button>
               </Popconfirm>
-            </Space>
+            </div>
           </div>
           {dirty && (
             <Alert
@@ -1042,7 +1173,7 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
             />
           )}
           <div className="programming-workspace-layout">
-            <div className="programming-code-area">
+            <div className="programming-code-area" data-layout={layout}>
               <section className="programming-code-panel">
                 <aside className="programming-file-tree" aria-label="项目文件">
                   <div className="programming-section-title">
@@ -1096,9 +1227,12 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                     ))}
                   </div>
                   <div className="programming-file-limits">
-                    {files.length}/{status.limits.maxFiles} 个文件
-                    <br />
-                    {(bytes / 1024).toFixed(1)} / {(status.limits.maxProjectBytes / 1024).toFixed(0)} KB
+                    <span>
+                      {files.length} / {status.limits.maxFiles} 个文件
+                    </span>
+                    <span>
+                      {(bytes / 1024).toFixed(1)} / {(status.limits.maxProjectBytes / 1024).toFixed(0)} KB
+                    </span>
                   </div>
                 </aside>
                 {activeFile && (
@@ -1124,6 +1258,14 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                   </strong>
                   <Space wrap>
                     {preview && (
+                      <Checkbox
+                        checked={autoRefresh}
+                        onChange={(event) => setAutoRefresh(event.target.checked)}
+                      >
+                        自动刷新
+                      </Checkbox>
+                    )}
+                    {preview && (
                       <Button
                         size="small"
                         icon={<RefreshCw size={13} />}
@@ -1140,6 +1282,7 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                         aria-label="关闭预览"
                         icon={<X size={15} />}
                         onClick={() => {
+                          previewGeneration.current++;
                           setPreview(null);
                           setLogs([]);
                         }}
@@ -1153,7 +1296,7 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
                       {previewExpired
                         ? '预览已过期，请刷新预览。'
                         : `仅本地可见 · ${date(preview.expiresAt)} 到期`}
-                      {previewStale && ' · 源码已修改，刷新后查看最新效果'}
+                      {previewStale && (autoRefresh ? ' · 等待更新' : ' · 源码已修改，刷新后查看最新效果')}
                     </div>
                     {previewExpired ? (
                       <div className="programming-preview-empty">
@@ -1221,14 +1364,17 @@ function ProgrammingWorkspace({ id, status }: { id: string; status: ProgrammingS
               </label>
               <Input.TextArea
                 id="programming-ai-prompt"
+                aria-describedby="programming-prompt-count"
                 value={prompt}
                 maxLength={3000}
-                showCount
                 rows={5}
                 disabled={!!busy || pending}
                 placeholder="例如：把计数器改成番茄钟，支持暂停和重置，并解释定时器的原理。"
                 onChange={(event) => setPrompt(event.target.value)}
               />
+              <div id="programming-prompt-count" className="programming-prompt-count">
+                {prompt.length} / 3000
+              </div>
               <Button
                 className="programming-generate-button"
                 type="primary"

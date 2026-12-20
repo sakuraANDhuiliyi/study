@@ -1,40 +1,35 @@
-import { Component, Suspense, lazy, useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Routes, Route, NavLink, Navigate, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { Avatar, Badge, Button, Dropdown, Select, Spin, Tooltip, App, Result } from 'antd';
 import {
   BookOpen,
-  LayoutDashboard,
-  ClipboardList,
-  PenLine,
-  FileCheck2,
-  ChartNoAxesCombined,
-  MessagesSquare,
   Bell,
   Settings,
-  Users,
-  Building2,
-  ShieldCheck,
-  LibraryBig,
   LogOut,
   Menu,
   X,
   ChevronDown,
   ChevronsRight,
-  ClipboardCheck,
-  CalendarDays,
-  NotebookPen,
-  BrainCircuit,
-  Code2,
-  GraduationCap,
-  Sparkles,
-  Radio,
+  Keyboard,
 } from 'lucide-react';
+import { ThemeControl, useThemeMenu } from './components/navigation/ThemeControl';
+import { FocusPill, FocusTimerProvider } from './components/focus/FocusTimer';
+import { CommandMenu, type CommandMenuHandle } from './components/navigation/CommandMenu';
+import { navigationFor, currentNavigation, canVisitGrading } from './components/navigation/catalog';
+import { SidebarGroups } from './components/navigation/SidebarGroups';
+import { RouteBreadcrumb, ScrollToTop } from './components/navigation/RouteHeader';
+import { RouteButton } from './components/RouteButton';
+import './components/navigation/navigation.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth';
-import { send, label, getCsrf, isAdmin, isTeacher, useData } from './api';
+import { send, label, getCsrf, useData } from './api';
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((module) => ({ default: module.Dashboard })));
+const Focus = lazy(() => import('./pages/Focus').then((module) => ({ default: module.Focus })));
+const GradingCenter = lazy(() =>
+  import('./pages/assessments/GradingCenter').then((module) => ({ default: module.GradingCenter })),
+);
 const Planner = lazy(() => import('./pages/Planner').then((module) => ({ default: module.Planner })));
 const Notes = lazy(() => import('./pages/Notes').then((module) => ({ default: module.Notes })));
 const AiStudy = lazy(() => import('./pages/AiStudy').then((module) => ({ default: module.AiStudy })));
@@ -129,6 +124,10 @@ const RolePermissions = lazy(() =>
 );
 import { PageTitle } from './components/shared';
 function Shell() {
+  const themeMenu = useThemeMenu();
+  const commandMenu = useRef<CommandMenuHandle>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const { user, loading, refresh } = useAuth();
   const [mobile, setMobile] = useState(false);
   const queryClient = useQueryClient();
@@ -163,7 +162,7 @@ function Shell() {
     return () => {
       socket.disconnect();
     };
-  }, [user?.id, user?.role, queryClient]);
+  }, [user?.id, user?.organizationId, user?.role, queryClient]);
   const platform = useData('/platform', true);
   const notifications = useData('/notifications?pageSize=1', !!user, 30000);
   if (loading)
@@ -174,113 +173,10 @@ function Shell() {
       </div>
     );
   if (!user) return <Navigate to="/login" replace />;
-  const nav = [
-    {
-      group: '学习空间',
-      items: [
-        { path: '/', title: '学习工作台', icon: LayoutDashboard },
-        { path: '/planner', title: '学习日历', icon: CalendarDays },
-        { path: '/notes', title: '我的笔记', icon: NotebookPen },
-        ...(user.role === 'STUDENT'
-          ? [{ path: '/academics', title: '专业学习中心', icon: GraduationCap }]
-          : []),
-        { path: '/courses', title: isTeacher(user) ? '课程管理' : '我的课程', icon: BookOpen },
-        ...(user.accountMode !== 'PERSONAL' ? [{ path: '/live', title: '互动直播', icon: Radio }] : []),
-        { path: '/assignments', title: isTeacher(user) ? '作业管理' : '我的作业', icon: ClipboardList },
-        { path: '/practice', title: '练习中心', icon: PenLine },
-        ...(user.role === 'STUDENT' ? [{ path: '/algorithms', title: '算法练习', icon: Code2 }] : []),
-        ...(user.role === 'STUDENT' ? [{ path: '/programming', title: '编程工作室', icon: Code2 }] : []),
-        ...(user.role === 'STUDENT'
-          ? [{ path: '/programming/creative', title: '创意广场', icon: Sparkles }]
-          : []),
-        ...(user.role === 'STUDENT' ? [{ path: '/ai-study', title: 'AI 错题复盘', icon: BrainCircuit }] : []),
-        ...(isTeacher(user) ? [{ path: '/questions', title: '题库管理', icon: LibraryBig }] : []),
-        ...(user.role === 'TEACHER' ? [{ path: '/ai-authoring', title: 'AI 出题', icon: BrainCircuit }] : []),
-        { path: '/exams', title: isTeacher(user) ? '考试管理' : '在线考试', icon: FileCheck2 },
-        { path: '/analytics', title: isTeacher(user) ? '教学分析' : '学习分析', icon: ChartNoAxesCombined },
-      ],
-    },
-    {
-      group: '协作与交流',
-      items: [
-        { path: '/algorithms/forum', title: '算法论坛', icon: MessagesSquare },
-        { path: '/communication', title: '交流中心', icon: MessagesSquare },
-        { path: '/notifications', title: '消息通知', icon: Bell },
-        { path: '/appeals', title: '成绩复核', icon: ClipboardCheck },
-      ],
-    },
-    ...(isAdmin(user)
-      ? [
-          {
-            group: '机构管理',
-            items: [
-              { path: '/admin/users', title: '用户管理', icon: Users },
-              { path: '/admin/organization', title: '组织与教学', icon: Building2 },
-              { path: '/admin/academics', title: '专业与成员申请', icon: GraduationCap },
-              { path: '/admin/roles', title: '角色与权限', icon: ShieldCheck },
-              { path: '/admin/moderation', title: '内容治理', icon: MessagesSquare },
-              { path: '/admin/settings', title: '系统设置', icon: Settings },
-              { path: '/admin/audit', title: '审计日志', icon: ClipboardCheck },
-            ],
-          },
-        ]
-      : []),
-  ];
-  if (user.accountMode === 'PERSONAL') {
-    const personalPaths = new Set([
-      '/',
-      '/planner',
-      '/notes',
-      '/academics',
-      '/algorithms',
-      '/programming',
-      '/programming/creative',
-      '/algorithms/forum',
-      '/ai-study',
-    ]);
-    for (const group of nav) group.items = group.items.filter((item) => personalPaths.has(item.path));
-  }
-  nav[0].items.push({
-    path: '/organization',
-    title: user.accountMode === 'PERSONAL' ? '加入学习组织' : '我的组织',
-    icon: Building2,
-  });
-  const navPermissions: Record<string, string[]> = {
-    '/practice': ['learning.use'],
-    '/algorithms': ['learning.use'],
-    '/programming': ['learning.use'],
-    '/programming/creative': ['learning.use'],
-    '/academics': ['learning.use'],
-    '/ai-study': ['learning.use'],
-    '/ai-authoring': ['question.manage'],
-    '/questions': ['question.manage'],
-    '/assignments': ['learning.use', 'assessment.manage'],
-    '/exams': ['learning.use', 'assessment.manage'],
-    '/appeals': ['assessment.grade', 'learning.use'],
-    '/admin/users': ['users.manage'],
-    '/admin/organization': ['org.manage'],
-    '/admin/academics': ['org.manage'],
-    '/admin/roles': ['users.manage'],
-    '/admin/moderation': ['communication.moderate'],
-    '/admin/settings': ['settings.org'],
-    '/admin/audit': ['audit.read'],
-  };
-  for (const group of nav)
-    group.items = group.items.filter(
-      (item) =>
-        (item.path !== '/admin/academics' ||
-          ['org.manage', 'users.manage'].every((permission) => user.permissions.includes(permission))) &&
-        (!navPermissions[item.path] || navPermissions[item.path].some((p) => user.permissions.includes(p))),
-    );
-  const activePath = /^\/(exam-attempts|attempts|grading)\//.test(location.pathname)
-    ? '/exams'
-    : location.pathname;
-  const active = nav
-    .flatMap((g) => g.items)
-    .filter(
-      (item) => activePath === item.path || (item.path !== '/' && activePath.startsWith(`${item.path}/`)),
-    )
-    .sort((a, b) => b.path.length - a.path.length)[0];
+  const nav = navigationFor(user);
+  const canVisitHome = nav.some((group) => group.items.some((item) => item.path === '/'));
+  const active = currentNavigation(nav, location.pathname);
+  const navigationScope = JSON.stringify([user.id, user.organizationId, user.role, user.accountMode]);
   async function switchRole(role: string) {
     try {
       await send('/auth/role', { role });
@@ -302,6 +198,21 @@ function Shell() {
       message.error((e as Error).message);
     }
   }
+  const brand = (
+    <>
+      <div className="brand-icon">
+        {platform.data?.logoUrl ? (
+          <img src={platform.data.logoUrl} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />
+        ) : (
+          <BookOpen size={24} />
+        )}
+      </div>
+      <div>
+        <strong>{platform.data?.name || '知学'}</strong>
+        <span>LEARNING SPACE</span>
+      </div>
+    </>
+  );
   return (
     <div className="app-shell">
       {mobile && <div className="mobile-mask" onClick={() => setMobile(false)} />}
@@ -312,58 +223,30 @@ function Shell() {
         <button className="navigation-close" aria-label="关闭导航" onClick={() => setMobile(false)}>
           <X size={20} />
         </button>
-        <Link to="/" className="brand">
-          <div className="brand-icon">
-            {platform.data?.logoUrl ? (
-              <img
-                src={platform.data.logoUrl}
-                alt=""
-                style={{ width: 28, height: 28, objectFit: 'contain' }}
-              />
-            ) : (
-              <BookOpen size={24} />
-            )}
-          </div>
-          <div>
-            <strong>{platform.data?.name || '知学'}</strong>
-            <span>LEARNING SPACE</span>
-          </div>
-        </Link>
+        {canVisitHome ? (
+          <Link to="/" className="brand">
+            {brand}
+          </Link>
+        ) : (
+          <div className="brand">{brand}</div>
+        )}
         <div className="workspace-label">
           <span className="workspace-dot" />
           {user.accountMode === 'PERSONAL' ? '个人学习空间' : `${label(user.role)}工作空间`}
           <ChevronsRight size={14} />
         </div>
-        <nav aria-label="主导航">
-          {nav
-            .filter((group) => group.items.length)
-            .map((group) => (
-              <div className="nav-group" key={group.group}>
-                <div className="nav-group-name">{group.group}</div>
-                {group.items.map((item) => (
-                  <NavLink
-                    end={
-                      item.path === '/' ||
-                      (['/algorithms', '/programming'].includes(item.path) && active?.path !== item.path)
-                    }
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setMobile(false)}
-                    className={`nav-item ${active?.path === item.path ? 'active' : ''}`}
-                  >
-                    <item.icon size={18} />
-                    <span>{item.title}</span>
-                    {item.path === '/notifications' && notifications.data?.unreadCount > 0 && (
-                      <span className="nav-count">{notifications.data.unreadCount}</span>
-                    )}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
-        </nav>
+        <SidebarGroups
+          key={navigationScope}
+          groups={nav}
+          activePath={active?.path}
+          pathname={location.pathname}
+          storageKey={`zhixue.navigation.groups.${navigationScope}`}
+          unread={notifications.data?.unreadCount || 0}
+          onSelect={() => setMobile(false)}
+        />
         <div className="sidebar-bottom">
           <button className="sidebar-account" onClick={() => navigate('/profile')}>
-            <Avatar style={{ background: '#e9f1fb', color: '#206bc4' }}>{user.name.slice(0, 1)}</Avatar>
+            <Avatar style={{ background: '#eef2ff', color: '#4f46e5' }}>{user.name.slice(0, 1)}</Avatar>
             <div>
               <strong>{user.name}</strong>
               <span>{label(user.role)}</span>
@@ -384,11 +267,12 @@ function Shell() {
               aria-expanded={mobile}
               aria-controls="main-navigation"
             />
-            <span>我的空间</span>
-            <span className="breadcrumb-slash">/</span>
-            <strong>{active?.title || '个人中心'}</strong>
+            <RouteBreadcrumb active={active} pathname={location.pathname} canVisitHome={canVisitHome} />
           </div>
           <div className="topbar-right">
+            <FocusPill />
+            <CommandMenu ref={commandMenu} key={navigationScope} onSelect={() => setMobile(false)} />
+            <ThemeControl />
             <span className="today-label">
               {new Intl.DateTimeFormat('zh-CN', {
                 timeZone: 'Asia/Shanghai',
@@ -419,15 +303,46 @@ function Shell() {
             </Tooltip>
             <div className="topbar-divider" />
             <Dropdown
+              open={accountMenuOpen}
+              onOpenChange={setAccountMenuOpen}
               menu={{
+                id: 'topbar-account-menu',
                 items: [
                   { key: 'profile', label: '个人资料与安全', onClick: () => navigate('/profile') },
+                  {
+                    key: 'theme',
+                    label: `外观主题 · ${themeMenu.title}`,
+                    icon: <themeMenu.Icon size={15} />,
+                    children: themeMenu.items,
+                  },
+                  {
+                    key: 'shortcuts',
+                    label: '快捷键指南',
+                    icon: <Keyboard size={15} />,
+                    onClick: () => {
+                      setAccountMenuOpen(false);
+                      commandMenu.current?.showGuide(accountButton.current);
+                    },
+                  },
                   { key: 'logout', label: '退出登录', icon: <LogOut size={15} />, onClick: logout },
                 ],
               }}
             >
-              <button className="topbar-account" aria-label={`${user.name}的账号菜单`}>
-                <Avatar size={32} style={{ background: '#e9f1fb', color: '#206bc4' }}>
+              <button
+                type="button"
+                ref={accountButton}
+                className="topbar-account"
+                aria-label={`${user.name}的账号菜单`}
+                aria-haspopup="menu"
+                aria-controls={accountMenuOpen ? 'topbar-account-menu' : undefined}
+                aria-expanded={accountMenuOpen}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  if (!event.repeat) setAccountMenuOpen((shown) => !shown);
+                }}
+              >
+                <Avatar size={32} style={{ background: '#eef2ff', color: '#4f46e5' }}>
                   {user.name.slice(0, 1)}
                 </Avatar>
                 <span>{user.name}</span>
@@ -437,8 +352,9 @@ function Shell() {
           </div>
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>
+          <ScrollToTop />
           {user.accountMode === 'PERSONAL' &&
-          !/^\/(?:$|academics(?:\/|$)|planner$|notes$|algorithms(?:\/|$)|programming(?:\/|$)|ai-study$|profile$|organization$|notifications$)/.test(
+          !/^\/(?:$|academics(?:\/|$)|planner$|focus$|notes$|analytics$|algorithms(?:\/|$)|programming(?:\/|$)|ai-study$|profile$|organization$|notifications$)/.test(
             location.pathname,
           ) ? (
             <Result
@@ -446,9 +362,9 @@ function Shell() {
               title="此功能属于组织教学空间"
               subTitle="你的个人学习模块仍可正常使用。加入组织并获得授权后，可使用对应的课程与教学功能。"
               extra={
-                <Link to="/academics">
-                  <Button type="primary">前往专业学习中心</Button>
-                </Link>
+                <RouteButton to={canVisitHome ? '/academics' : '/profile'} type="primary">
+                  {canVisitHome ? '前往专业学习中心' : '前往个人中心'}
+                </RouteButton>
               }
             />
           ) : (
@@ -464,6 +380,8 @@ function Shell() {
   );
 }
 export function Root() {
+  const { user } = useAuth();
+  const grader = canVisitGrading(user);
   return (
     <ScreenBoundary>
       <Suspense
@@ -475,9 +393,24 @@ export function Root() {
       >
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route element={<Shell />}>
+          <Route
+            element={
+              <FocusTimerProvider>
+                <Shell />
+              </FocusTimerProvider>
+            }
+          >
             <Route index element={<Dashboard />} />
             <Route path="planner" element={<Planner />} />
+            <Route
+              path="focus"
+              element={
+                <RequirePermission roles={['STUDENT']} anyOf={['learning.use']}>
+                  <Focus />
+                </RequirePermission>
+              }
+            />
+            <Route path="grading" element={grader ? <GradingCenter /> : <PermissionDenied />} />
             <Route path="notes" element={<Notes />} />
             <Route path="organization" element={<OrganizationAccess />} />
             <Route
@@ -613,9 +546,13 @@ export function Root() {
             <Route
               path="assignments/:id"
               element={
-                <RequirePermission anyOf={['learning.use', 'assessment.manage']}>
+                grader ? (
                   <AssignmentDetail />
-                </RequirePermission>
+                ) : (
+                  <RequirePermission anyOf={['learning.use', 'assessment.manage']}>
+                    <AssignmentDetail />
+                  </RequirePermission>
+                )
               }
             />
             <Route
@@ -777,6 +714,12 @@ function RequirePermission({
     anyOf.some((p) => user?.permissions.includes(p)) ? (
     <>{children}</>
   ) : (
+    <PermissionDenied />
+  );
+}
+
+function PermissionDenied() {
+  return (
     <Result
       status="403"
       title="403"

@@ -40,6 +40,36 @@ export async function saveLessonProgress(db: PrismaService, a: Actor, id: string
       positionSeconds: d.positionSeconds,
       updatedAt: new Date(Math.max(Date.now(), (before?.updatedAt.getTime() || 0) + 1)),
     };
+    const completion = {
+      organizationId: fresh.organizationId,
+      userId: fresh.id,
+      resourceType: 'Lesson',
+      resourceId: lesson.id,
+    };
+    if (d.completed && !before?.completed) {
+      await tx.auditLog.create({
+        data: {
+          ...completion,
+          action: 'lesson.progress.complete',
+          createdAt: data.updatedAt,
+          requestId: a.requestId,
+        },
+      });
+    } else if (
+      before?.completed &&
+      !(await tx.auditLog.findFirst({
+        where: {
+          ...completion,
+          action: { in: ['lesson.progress.complete', 'lesson.progress.completed_snapshot'] },
+        },
+        select: { id: true },
+      }))
+    ) {
+      // Legacy rows establish a completed state at the last save, not its original transition time.
+      await tx.auditLog.create({
+        data: { ...completion, action: 'lesson.progress.completed_snapshot', createdAt: before.updatedAt },
+      });
+    }
     return tx.learningProgress.upsert({
       where,
       create: { userId: a.id, lessonId: id, courseId: lesson.courseId, ...data },

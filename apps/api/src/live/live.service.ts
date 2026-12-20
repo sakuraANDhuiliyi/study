@@ -111,6 +111,7 @@ export class LiveService implements OnModuleInit, OnModuleDestroy {
     const ids = await this.auth.courseIds(a);
     const where = {
       organizationId: a.organizationId,
+      ...(q.status ? { status: q.status } : {}),
       courseId: q.courseId ? { in: ids.filter((id) => id === q.courseId) } : { in: ids },
     };
     const [items, total] = await Promise.all([

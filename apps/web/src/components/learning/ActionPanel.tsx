@@ -232,13 +232,13 @@ function ActionPanelContent() {
   if (domain.expired || !isCurrent()) return null;
   const selected = buckets.find((item) => item.key === bucket)!;
   return (
-    <section className="learning-actions panel" aria-labelledby={`${identifier}-heading`}>
+    <section className="learning-actions panel" aria-label="我的学习行动清单">
       <div className="learning-actions-heading">
         <div>
-          <h2 id={`${identifier}-heading`}>我的学习行动清单</h2>
+          <h2>我的学习行动清单</h2>
           <p>
             {user?.permissions.includes('course.read')
-              ? '作业、考试与个人待办，按当前个人安排汇总。'
+              ? '查看作业、考试和个人待办。'
               : '汇总本人个人待办；当前没有课程查看权限。'}
           </p>
         </div>

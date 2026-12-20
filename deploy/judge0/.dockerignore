@@ -1,0 +1,9 @@
+# Explicit build-context allowlist: private configuration and backups never enter image layers.
+**
+!Dockerfile
+!patch-image.rb
+!config-guard.rb
+!healthcheck.rb
+!server-bootstrap.sh
+!worker-bootstrap.sh
+!judge0.conf.example

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Form, Input, Modal, Popconfirm, Segmented, Select, Spin, Tag } from 'antd';
+import { Alert, App, Button, Form, Grid, Input, Modal, Popconfirm, Segmented, Select, Spin, Tag } from 'antd';
 import {
   CalendarDays,
   Check,
@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { RouteButton } from '../components/RouteButton';
 import { ApiError, api, queryString, send, useData } from '../api';
 import { EmptyState, PageTitle, QueryState, useUnsavedWarning } from '../components/shared';
 import {
@@ -101,9 +102,9 @@ export function Planner() {
   const today = plannerDay();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState(today);
-  const [view, setView] = useState<'month' | 'agenda'>(() =>
-    window.matchMedia('(max-width: 700px)').matches ? 'agenda' : 'month',
-  );
+  const screens = Grid.useBreakpoint();
+  const [chosenView, setChosenView] = useState<'month' | 'agenda'>();
+  const view = chosenView ?? (screens.md === false ? 'agenda' : 'month');
   const [type, setType] = useState<'all' | EventType>('all');
   const [editing, setEditing] = useState<PersonalTask | 'new' | null>(null);
   const [detail, setDetail] = useState<PlannerEvent | null>(null);
@@ -371,7 +372,7 @@ export function Planner() {
           <Segmented
             aria-label="日历视图"
             value={view}
-            onChange={(v) => setView(v as 'month' | 'agenda')}
+            onChange={(v) => setChosenView(v as 'month' | 'agenda')}
             options={[
               { label: '月历', value: 'month', icon: <CalendarDays size={15} /> },
               { label: '日程', value: 'agenda', icon: <List size={15} /> },
@@ -519,7 +520,7 @@ export function Planner() {
         title={editing === 'new' ? '新建个人待办' : '编辑个人待办'}
         open={!!editing}
         onCancel={closeEditor}
-        destroyOnClose
+        destroyOnHidden
         footer={
           <div className="planner-modal-footer">
             {editing && editing !== 'new' && (
@@ -626,9 +627,9 @@ export function Planner() {
           <>
             <Button onClick={() => setDetail(null)}>关闭</Button>
             {detail && eventPath(detail) && (
-              <Link to={eventPath(detail)!}>
-                <Button type="primary">{detail.type === 'assignment' ? '查看作业' : '查看考试'}</Button>
-              </Link>
+              <RouteButton to={eventPath(detail)!} type="primary">
+                {detail.type === 'assignment' ? '查看作业' : '查看考试'}
+              </RouteButton>
             )}
           </>
         }

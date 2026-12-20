@@ -1,12 +1,33 @@
 import { useState } from 'react';
-import { Button, Input, Table } from 'antd';
-import { ArrowRight, Plus } from 'lucide-react';
+import { Button, Input, Table, Tag } from 'antd';
+import { ArrowRight, BookOpen, Plus } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { date, isTeacher, queryString, useData } from '../../api';
 import { useAuth } from '../../auth';
 import { PageTitle, Panel, QueryState, Status } from '../../components/shared';
 import { CourseSelect, money } from './shared';
 import { AssessmentCreator } from './AssessmentCreator';
+
+type StudentAssignment = {
+  dueAt: string;
+  opensAt: string;
+  allowLate: boolean;
+  myException?: { exempt: boolean; allowUntil: string | null } | null;
+  submissions?: { status: string; late: boolean }[];
+};
+
+function studentTiming(row: StudentAssignment) {
+  const submission = row.submissions?.[0];
+  if (row.myException?.exempt) return <Tag>已豁免</Tag>;
+  if (submission?.status === 'submitted') return submission.late ? <Tag color="orange">迟交</Tag> : null;
+  const now = Date.now();
+  if (now < Date.parse(row.opensAt)) return <Tag>尚未开放</Tag>;
+  if (now <= Date.parse(row.dueAt)) return submission ? null : <Tag color="blue">待提交</Tag>;
+  if (row.myException?.allowUntil && now <= Date.parse(row.myException.allowUntil))
+    return <Tag color="blue">补交期限内</Tag>;
+  if (row.allowLate) return <Tag color="orange">逾期可补交</Tag>;
+  return <Tag color="volcano">{submission ? '已截止' : '逾期未提交'}</Tag>;
+}
 
 export function Assignments() {
   const { user } = useAuth();
@@ -54,6 +75,7 @@ export function Assignments() {
       <Panel>
         <QueryState query={query}>
           <Table
+            className={teacher ? undefined : 'student-assignments-table'}
             rowKey="id"
             dataSource={query.data?.items || []}
             columns={[
@@ -64,6 +86,12 @@ export function Assignments() {
                     <Link to={`/assignments/${r.id}`} className="table-title">
                       {r.title}
                     </Link>
+                    {!teacher && r.courseTitle && (
+                      <div className="assignment-course">
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span>所属课程 · {r.courseTitle}</span>
+                      </div>
+                    )}
                     <div className="table-secondary">
                       满分 {money(r.totalCents)} 分 · 最多提交 {r.maxAttempts} 次
                     </div>
@@ -72,25 +100,47 @@ export function Assignments() {
               },
               {
                 title: '截止时间',
+                className: 'assignment-due-cell',
                 dataIndex: 'dueAt',
-                render: (v) => (
-                  <span style={{ color: new Date(v) < new Date() ? '#9c5b00' : undefined }}>{date(v)}</span>
+                render: (v, r: any) => (
+                  <>
+                    <time
+                      dateTime={v}
+                      style={teacher && Date.parse(v) < Date.now() ? { color: '#9c5b00' } : undefined}
+                    >
+                      {date(v)}
+                    </time>
+                    {!teacher &&
+                      !r.myException?.exempt &&
+                      Date.parse(r.myException?.allowUntil) > Date.parse(v) && (
+                        <div className="table-secondary">个人补交至 {date(r.myException.allowUntil)}</div>
+                      )}
+                  </>
                 ),
               },
               {
                 title: '状态',
-                render: (_, r: any) => <Status value={r.submissions?.[0]?.status || r.status} />,
+                className: 'assignment-state-cell',
+                render: (_, r: any) => (
+                  <div className="assignment-status">
+                    <Status value={teacher ? r.status : r.submissions?.[0]?.status || r.status} />
+                    {!teacher && studentTiming(r)}
+                  </div>
+                ),
               },
               {
                 title: teacher ? '提交版本数 / 应交人数' : '最新成绩',
+                className: 'assignment-grade-cell',
                 render: (_, r: any) =>
                   teacher
                     ? `${r._count?.submissions || 0} / ${r._count?.audience || 0}`
                     : r.submissions?.[0]?.releasedAt
                       ? `${money(r.submissions[0].scoreCents)} 分`
-                      : r.submissions?.length
-                        ? '等待反馈'
-                        : '尚未提交',
+                      : r.myException?.exempt && !r.submissions?.length
+                        ? '无需提交'
+                        : r.submissions?.length
+                          ? '等待反馈'
+                          : '尚未提交',
               },
               {
                 title: '操作',
@@ -103,6 +153,7 @@ export function Assignments() {
               },
             ]}
             pagination={{
+              hideOnSinglePage: true,
               current: page,
               pageSize: 12,
               total: query.data?.total,

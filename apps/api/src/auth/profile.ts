@@ -28,10 +28,16 @@ export async function authProfile(db: PrismaService, actor: Actor) {
   if (user.organizationId !== actor.organizationId)
     throw new UnauthorizedException('账号归属已变化，请重新登录');
   // Expose only the switches used by navigation in this authenticated space.
-  const setting = await db.systemSetting.findUnique({
-    where: { organizationId_key: { organizationId: actor.organizationId, key: 'features' } },
-    select: { value: true },
-  });
+  const [setting, permissionLabels] = await Promise.all([
+    db.systemSetting.findUnique({
+      where: { organizationId_key: { organizationId: actor.organizationId, key: 'features' } },
+      select: { value: true },
+    }),
+    db.permission.findMany({
+      where: { id: { in: actor.permissions } },
+      select: { id: true, name: true },
+    }),
+  ]);
   const flags = setting?.value as { practice?: boolean; communication?: boolean; live?: boolean } | null;
   const { personalOrganizationId, ...publicUser } = user;
   return {
@@ -48,6 +54,7 @@ export async function authProfile(db: PrismaService, actor: Actor) {
         .map((x) => x.roleId),
       role: actor.role,
       permissions: actor.permissions,
+      permissionNames: Object.fromEntries(permissionLabels.map(({ id, name }) => [id, name])),
       features: {
         practice: flags?.practice !== false,
         communication: flags?.communication !== false,

@@ -103,7 +103,7 @@ export interface AiSearchResult {
   sources: AiSource[];
   citations: AiCitation[];
   searchedAt: string;
-  provider: 'openai' | 'tavily';
+  provider: 'deepseek' | 'openai' | 'tavily';
 }
 export interface AiStudyStatus {
   analysis: { available: boolean; reason: string };

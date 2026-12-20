@@ -126,7 +126,7 @@ export function CodeComparison({
         </div>
       }
     >
-      <div className={`algo-code-comparison ${snapshot.theme === 'vs-dark' ? 'is-dark' : ''}`}>
+      <div className={`algo-code-comparison ${snapshot.theme === 'vs-dark' ? 'is-dark' : 'is-light'}`}>
         <div className="algo-comparison-metadata">
           <section aria-label="历史提交快照">
             <h3>历史提交快照</h3>

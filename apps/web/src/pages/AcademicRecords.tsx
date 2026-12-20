@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { App, Button, Modal, Pagination, Popconfirm, Select, Tag } from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { RouteButton } from '../components/RouteButton';
 import { useAuth } from '../auth';
 import { api, date, queryString, useData } from '../api';
 import { EmptyState, PageTitle, Panel, QueryState } from '../components/shared';
@@ -11,11 +12,20 @@ import { ResultView } from '../components/academics/ResultView';
 import { RecordsExport, type RecordStatusFilter } from '../components/academics/RecordsExport';
 import type { Catalog, LearningRecord } from '../components/academics/types';
 import '../academics.css';
-export function AcademicRecords({ notes = false }: { notes?: boolean }) {
+export function AcademicRecords({
+  notes = false,
+  embedded = false,
+}: {
+  notes?: boolean;
+  embedded?: boolean;
+}) {
   const { user } = useAuth();
-  return <Records key={`${user?.organizationId}:${user?.id}:${user?.role}`} notes={notes} />;
+  return (
+    <Records key={`${user?.organizationId}:${user?.id}:${user?.role}`} notes={notes} embedded={embedded} />
+  );
 }
-function Records({ notes }: { notes: boolean }) {
+function Records({ notes, embedded }: { notes: boolean; embedded: boolean }) {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const client = useQueryClient();
   const scope = [user?.organizationId, user?.id, user?.role].join(':');
@@ -60,28 +70,38 @@ function Records({ notes }: { notes: boolean }) {
       setDeleting(null);
     }
   }
+  const actions = (
+    <div className="academic-record-actions">
+      <RecordsExport
+        moduleId={moduleId}
+        moduleName={catalog.data?.modules.find((item) => item.id === moduleId)?.title}
+        status={status}
+        total={query.isError || query.isPending ? undefined : query.data?.total}
+      />
+      <Button
+        type={embedded ? 'default' : 'primary'}
+        icon={<Plus size={16} />}
+        onClick={() => navigate('/academics/modules/study-notebook')}
+      >
+        写一篇学习笔记
+      </Button>
+    </div>
+  );
   return (
     <div className="academic-page">
-      <PageTitle
-        eyebrow="MY LEARNING RECORDS"
-        title={notes ? '我的学习笔记' : '学习记录与笔记'}
-        description="保存实验结果、练习思考与自由笔记，所有内容仅自己可见。"
-        extra={
-          <div className="academic-record-actions">
-            <RecordsExport
-              moduleId={moduleId}
-              moduleName={catalog.data?.modules.find((item) => item.id === moduleId)?.title}
-              status={status}
-              total={query.isError || query.isPending ? undefined : query.data?.total}
-            />
-            <Link to="/academics/modules/study-notebook">
-              <Button type="primary" icon={<Plus size={16} />}>
-                写一篇学习笔记
-              </Button>
-            </Link>
-          </div>
-        }
-      />
+      {embedded ? (
+        <div className="embedded-records-heading">
+          <h2>专业学习记录</h2>
+          {actions}
+        </div>
+      ) : (
+        <PageTitle
+          eyebrow="MY LEARNING RECORDS"
+          title={notes ? '我的学习笔记' : '学习记录与笔记'}
+          description="保存实验结果、练习思考与自由笔记，所有内容仅自己可见。"
+          extra={actions}
+        />
+      )}
       <div className="academic-filter-bar">
         <Select
           aria-label="学习记录模块"
@@ -148,6 +168,7 @@ function Records({ notes }: { notes: boolean }) {
               ))}
             </div>
             <Pagination
+              hideOnSinglePage
               current={page}
               total={query.data.total}
               pageSize={12}
@@ -157,9 +178,7 @@ function Records({ notes }: { notes: boolean }) {
           </>
         ) : (
           <EmptyState description="还没有学习记录。完成一次模块练习，或直接写一篇自由笔记。">
-            <Link to="/academics">
-              <Button>探索学习模块</Button>
-            </Link>
+            <RouteButton to="/academics">探索学习模块</RouteButton>
           </EmptyState>
         )}
       </QueryState>
@@ -183,9 +202,7 @@ function Records({ notes }: { notes: boolean }) {
               }}
               onRefresh={() => api<LearningRecord>(`/academics/records/${detail.id}`).catch(() => undefined)}
             />
-            <Link to={`/academics/modules/${detail.moduleId}`}>
-              <Button>回到模块继续练习</Button>
-            </Link>
+            <RouteButton to={`/academics/modules/${detail.moduleId}`}>回到模块继续练习</RouteButton>
           </div>
         )}
       </Modal>

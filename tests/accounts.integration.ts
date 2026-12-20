@@ -218,6 +218,14 @@ test(
         await call(other, '/auth/profile', 'PATCH', { majorId: null, name: '只修改姓名' });
         assert.equal((await call(other, '/academics/me')).body.revision, 3);
       });
+      await t.test('个人与机构的权限说明只包含当前角色获授的权限，使用与角色页相同的数据库名称', async () => {
+        for (const actor of [personal, institutional, admin]) {
+          const { user } = (await call(actor, '/auth/me')).body;
+          const rows = await db.permission.findMany({ where: { id: { in: user.permissions } } });
+          assert.deepEqual(Object.keys(user.permissionNames).sort(), [...user.permissions].sort());
+          assert.deepEqual(user.permissionNames, Object.fromEntries(rows.map(({ id, name }) => [id, name])));
+        }
+      });
       await t.test('个人恢复码无需管理员，原子单次使用并撤销全部已有会话', async () => {
         const configured = await call(personal, '/auth/recovery-code', 'POST', { oldPassword: password });
         const recoveryCode = configured.body.code;

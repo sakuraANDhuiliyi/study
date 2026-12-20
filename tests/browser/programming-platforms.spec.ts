@@ -1,4 +1,8 @@
 import { test, expect } from '@playwright/test';
+
+// The production server's frame-src permits the configured isolated preview origin.
+const previewOrigin = new URL(process.env.PROGRAMMING_PREVIEW_ORIGIN || 'http://127.0.0.1:4183').origin;
+
 async function fixture(page: import('@playwright/test').Page, state = { csrf: 'fixture-csrf' }) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -21,7 +25,7 @@ async function fixture(page: import('@playwright/test').Page, state = { csrf: 'f
     else if (path === '/api/programming/status')
       body = {
         ai: { available: false, reason: '未配置AI' },
-        preview: { available: true, origin: 'http://127.0.0.1:4183' },
+        preview: { available: true, origin: previewOrigin },
         limits: {
           maxProjects: 20,
           maxFiles: 24,
@@ -44,7 +48,7 @@ async function fixture(page: import('@playwright/test').Page, state = { csrf: 'f
         files: [{ path: 'index.html', content: '<h1>运行页面</h1>' }],
       };
     else if (path === '/api/programming/projects/site-1/preview')
-      body = { url: 'http://127.0.0.1:4183/preview/' + 'a'.repeat(64) + '/index.html' };
+      body = { url: `${previewOrigin}/preview/${'a'.repeat(64)}/index.html` };
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
 }
@@ -56,6 +60,7 @@ test('编程首页提供网站与Android两个入口', async ({ page }) => {
     'href',
     '/programming/android',
   );
+  await expect(page.locator('main a button')).toHaveCount(0);
   await page.getByRole('link', { name: 'Android App 工作室', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Android App 工作室', exact: true })).toBeVisible();
   await expect(
@@ -64,9 +69,38 @@ test('编程首页提供网站与Android两个入口', async ({ page }) => {
       .getByRole('heading', { name: 'Android App 工作台' }),
   ).toBeVisible();
 });
+test('项目列表仅在超过一页时显示分页，并可访问第二页的项目', async ({ page }) => {
+  await fixture(page);
+  const projects = Array.from({ length: 10 }, (_, i) => ({
+    id: `project-${i + 1}`,
+    title: `项目 ${i + 1}`,
+    revision: 0,
+    fileCount: 1,
+    updatedAt: '2026-10-12T08:00:00Z',
+  }));
+  let total = 1;
+  await page.route('**/api/programming/projects?**', (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get('page'));
+    return route.fulfill({
+      json: {
+        page: current,
+        pageSize: 9,
+        total,
+        items: projects.slice((current - 1) * 9, Math.min(current * 9, total)),
+      },
+    });
+  });
+  await page.goto('/programming');
+  await expect(page.getByRole('heading', { name: '项目 1', exact: true })).toBeVisible();
+  await expect(page.locator('.programming-pagination')).toHaveCount(0);
+  total = 10;
+  await page.reload();
+  await page.locator('.programming-pagination').getByTitle('2', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: '项目 10', exact: true })).toBeVisible();
+});
 test('网站子目录读取保存版本并使用隔离框架运行', async ({ page }) => {
   await fixture(page);
-  await page.route('http://127.0.0.1:4183/**', (r) =>
+  await page.route(`${previewOrigin}/**`, (r) =>
     r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>运行页面</h1>' }),
   );
   await page.goto('/programming/sites/site-1');

@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Alert, App, Button, Form, Input, Popconfirm, Tag } from 'antd';
-import { Building2, LogOut, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { organizationShortcuts } from '../components/account/guidance';
+import '../components/account/account.css';
+import { ChevronRight, Building2, LogOut, Send } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth';
 import { date, send, useData } from '../api';
@@ -26,7 +29,8 @@ export function OrganizationAccess() {
   return <Membership key={`${user?.organizationId}:${user?.id}`} />;
 }
 function Membership() {
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
+  const shortcuts = organizationShortcuts(user ?? undefined);
   const client = useQueryClient();
   const { message } = App.useApp();
   const membership = useData<{
@@ -110,6 +114,19 @@ function Membership() {
           )}
         </Panel>
       </QueryState>
+      {membership.data?.accountMode === 'ORGANIZATION' && shortcuts.length > 0 && (
+        <Panel title="常用入口" description="在当前机构空间继续学习，以下入口随你的学习权限更新。">
+          <nav className="organization-shortcuts" aria-label="机构学习快捷入口">
+            {shortcuts.map(({ path, title, icon: Icon, description }) => (
+              <Link key={path} to={path}>
+                <Icon size={21} aria-hidden="true" />
+                <span><strong>{title}</strong><small>{description}</small></span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+            ))}
+          </nav>
+        </Panel>
+      )}
       {membership.data?.accountMode === 'PERSONAL' && (
         <Panel
           title="通过邀请码申请加入"

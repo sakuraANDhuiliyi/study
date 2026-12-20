@@ -34,6 +34,7 @@ import { LearningActionsController } from './planner/actions.controller';
 import { LearningActionsService } from './planner/actions.service';
 import { NotesService } from './notes/notes.service';
 import { FocusController } from './focus/focus.controller';
+import { WeeklyReportController } from './analytics/weekly-report.controller';
 import { MobileAnnouncementsController } from './mobile/mobile-announcements.controller';
 import { MobileAlgorithmLearningController } from './mobile/mobile-algorithm-learning.controller';
 import { MobileAdminControlsController } from './mobile/mobile-admin-controls.controller';
@@ -178,6 +179,7 @@ class CatalogController {
     LearningActionsController,
     NotesController,
     FocusController,
+    WeeklyReportController,
     MobileNotesController,
     MobilePracticeController,
     MobileCollectionsController,

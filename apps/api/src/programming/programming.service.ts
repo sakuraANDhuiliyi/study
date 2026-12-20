@@ -355,18 +355,27 @@ export class ProgrammingService {
       buffer: programmingZip(programmingFilesSchema.parse(this.creative(id).files)),
     };
   }
-  async list(actor: Actor, query: { page: number; pageSize: number }) {
+  async list(actor: Actor, query: { page: number; pageSize: number; search?: string }) {
     await this.access(actor);
-    const [items, total] = await this.db.$transaction(
-      [
-        this.db.programmingProject.findMany({
-          where: this.scope(actor),
+    const scope = this.scope(actor);
+    const where: Prisma.ProgrammingProjectWhereInput = { ...scope };
+    if (query.search)
+      where.title = { contains: query.search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
+    const { items, total, ownedTotal } = await this.db.$transaction(
+      async (tx) => {
+        const items = await tx.programmingProject.findMany({
+          where,
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           take: query.pageSize,
           skip: (query.page - 1) * query.pageSize,
-        }),
-        this.db.programmingProject.count({ where: this.scope(actor) }),
-      ],
+        });
+        const total = await tx.programmingProject.count({ where });
+        return {
+          items,
+          total,
+          ownedTotal: query.search ? await tx.programmingProject.count({ where: scope }) : total,
+        };
+      },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return {
@@ -380,7 +389,9 @@ export class ProgrammingService {
         updatedAt: row.updatedAt,
       })),
       total,
-      ...query,
+      ...(query.search ? { ownedTotal } : {}),
+      page: query.page,
+      pageSize: query.pageSize,
     };
   }
   async create(actor: Actor, input: { title: string; templateId: string }) {

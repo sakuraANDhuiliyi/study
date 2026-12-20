@@ -1,0 +1,142 @@
+.grading-center {
+  min-width: 0;
+}
+.grading-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.grading-kpi {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  text-align: left;
+  padding: 17px 20px;
+  min-width: 0;
+  cursor: pointer;
+  box-shadow: var(--ui-shadow-xs);
+}
+.grading-kpi:hover {
+  border-color: var(--ui-primary);
+}
+.grading-kpi[aria-pressed='true'] {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+.grading-kpi:focus-visible,
+.grading-action:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 3px;
+}
+.grading-kpi span {
+  color: var(--ui-text-2);
+  font-size: 13px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.grading-kpi svg {
+  color: var(--ui-primary);
+}
+.grading-kpi strong {
+  display: block;
+  margin-top: 12px;
+  font-size: 28px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.grading-filters > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  flex: 0 1 230px;
+}
+.grading-filters .ant-select {
+  width: 100%;
+  min-width: 0;
+}
+.grading-filters label,
+.grading-task small,
+.grading-cards p,
+.grading-cards footer span {
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+.grading-task {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.grading-action {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--ui-primary);
+  font-weight: 550;
+}
+.grading-center .ant-pagination {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+.grading-cards {
+  display: none;
+}
+@media (max-width: 900px) {
+  .grading-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+  .grading-kpi {
+    padding: 14px;
+  }
+  .grading-filters.filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  }
+  .grading-table {
+    display: none;
+  }
+  .grading-cards {
+    display: grid;
+    list-style: none;
+    gap: 10px;
+    padding: 0;
+    margin: 0;
+  }
+  .grading-cards li {
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid var(--ui-border-light);
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface-muted);
+    overflow-wrap: anywhere;
+  }
+  .grading-cards li > div,
+  .grading-cards footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .grading-cards li > div > span:last-child {
+    font-size: 12px;
+    color: var(--ui-text-3);
+  }
+  .grading-cards h3 {
+    margin: 10px 0 2px;
+    font-size: 15px;
+  }
+  .grading-cards p {
+    margin: 0 0 12px;
+  }
+}
+@media (max-width: 640px) {
+  .grading-filters.filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

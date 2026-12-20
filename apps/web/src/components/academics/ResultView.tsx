@@ -1,11 +1,12 @@
 import { Alert } from 'antd';
-import { Chart } from '../shared';
+import { Chart, useChartTheme } from '../shared';
 import type { LearningResult } from './types';
 import { CategoryChart } from './CategoryChart';
 
-export function ResultView({ result }: { result: LearningResult }) {
+export function ResultView({ result, compactSql = false }: { result: LearningResult; compactSql?: boolean }) {
+  const chartTheme = useChartTheme();
   return (
-    <div className="academic-result">
+    <div className={compactSql ? 'academic-result sql-result' : 'academic-result'}>
       <div className="academic-result-summary">
         <span>本次学习结果</span>
         <h3>{result.summary}</h3>
@@ -22,15 +23,38 @@ export function ResultView({ result }: { result: LearningResult }) {
           ))}
         </div>
       )}
-      {result.sections?.map((section, index) => (
-        <Alert
-          key={index}
-          showIcon
-          type={section.status || 'info'}
-          message={section.title}
-          description={<span className="academic-preserve">{section.content}</span>}
-        />
-      ))}
+      {!compactSql &&
+        result.sections?.map((section, index) => (
+          <Alert
+            key={index}
+            showIcon
+            type={section.status || 'info'}
+            message={section.title}
+            description={<span className="academic-preserve">{section.content}</span>}
+          />
+        ))}
+      {compactSql && !!result.sections?.length && (
+        <details className="sql-result-details">
+          <summary>
+            核对详情与教学说明
+            {result.sections
+              .filter((section) => section.status === 'warning')
+              .map((section) => (
+                <span className="sql-warning" key={section.title}>
+                  {section.title}
+                </span>
+              ))}
+          </summary>
+          <dl>
+            {result.sections.map((section, index) => (
+              <div key={index}>
+                <dt>{section.title}</dt>
+                <dd className="academic-preserve">{section.content}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       {result.tables?.map((table, index) => (
         <section key={index}>
           <h3>{table.title}</h3>
@@ -78,8 +102,8 @@ export function ResultView({ result }: { result: LearningResult }) {
                   data: result.chart.points.map((point) => [point.x, point.y]),
                   smooth: false,
                   showSymbol: true,
-                  lineStyle: { color: '#206bc4' },
-                  itemStyle: { color: '#206bc4' },
+                  lineStyle: { color: chartTheme.color[0] },
+                  itemStyle: { color: chartTheme.color[0] },
                 },
               ],
             }}

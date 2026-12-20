@@ -3,7 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readLiveConfiguration } from '../apps/api/src/live/live.config';
-import { liveChat, liveCreate, liveModeration, livePresence } from '../apps/api/src/live/live.schemas';
+import {
+  liveChat,
+  liveCreate,
+  liveList,
+  liveModeration,
+  livePresence,
+} from '../apps/api/src/live/live.schemas';
 import { liveAttendance, liveHost } from '../apps/api/src/live/live.service';
 import { liveMediaPath } from '../apps/api/src/live/live.proxy';
 import { LiveMedia, publicationPermission } from '../apps/api/src/live/live.media';
@@ -43,6 +49,16 @@ test('live inputs require explicit revisions, safe limits and a per-connection l
     liveChat.safeParse({ text: '\u0000', clientId: randomUUID(), connectionId: randomUUID() }).success,
     false,
   );
+});
+test('live state and course filters compose and unknown states are rejected', () => {
+  for (const status of ['SCHEDULED', 'LIVE', 'ENDED'])
+    assert.deepEqual(liveList.parse({ status, courseId: 'course', page: '2' }), {
+      status,
+      courseId: 'course',
+      page: 2,
+      pageSize: 20,
+    });
+  assert.equal(liveList.safeParse({ status: 'ALL' }).success, false);
 });
 test('live attendance uses server intervals, excludes offline gaps and cannot go backwards', () => {
   const now = new Date('2026-10-17T10:00:00Z');

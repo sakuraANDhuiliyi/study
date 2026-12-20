@@ -64,9 +64,22 @@ test('forum pagination and filters strictly constrain scope, IDs and bounds', ()
     { problemId: '../hidden' },
     { q: 'x'.repeat(201) },
     { authorId: 'private' },
+    { sort: 'private' },
+    { solved: 'closed' },
   ])
     assert.equal(forumListQuery.safeParse(query).success, false);
   assert.equal(forumPageQuery.safeParse({ scope: 'public' }).success, false);
+});
+test('reply ranking composes with a boolean resolution filter and bounded pagination', () => {
+  for (const sort of ['latest', 'replies'])
+    for (const solved of ['true', 'false'])
+      assert.deepEqual(forumListQuery.parse({ scope: 'organization', sort, solved, page: '2' }), {
+        scope: 'organization',
+        sort,
+        solved,
+        page: 2,
+        pageSize: 20,
+      });
 });
 test('forum revisions and moderation fields cannot wrap or become content updates', () => {
   for (const revision of [-1, 0.5, 2147483647, '1'])

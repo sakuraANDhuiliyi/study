@@ -1,5 +1,6 @@
 // MOCK contracts only. Real SQL scope, snapshot totals, fresh session and worker
 // behavior require separate HTTP/live fixtures; none is inferred from these routes.
+import { checkNativeIndicator } from './native-select-check';
 import { expect, test, type Page, type Route } from '@playwright/test';
 test.use({ timezoneId: 'America/Los_Angeles', actionTimeout: 15000 });
 const stamp = '2026-10-10T08:00:00.000Z';
@@ -728,4 +729,15 @@ test('390px长文本只在列表区域横向滚动，键盘可操作状态和应
   await expect(count(page, 'all')).toHaveText('1');
   await expect(board(page)).toContainText('没有符合筛选的后台任务');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test('任务状态箭头在深浅与强制颜色模式下均保留原生键盘入口', async ({ page }) => {
+  await fixture(page);
+  await open(page);
+  await ready(page);
+  const select = board(page).getByRole('combobox', { name: '任务状态' });
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await checkNativeIndicator(page, select);
+  }
 });

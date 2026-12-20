@@ -10,6 +10,8 @@ import { downloadStudySource, isPublicHttpUrl } from '../apps/api/src/ai-study/s
 import { objectStreamPdf, plainPdf } from './helpers/pdf-fixtures';
 
 const limits = { maxBytes: 4096, timeoutMs: 1000 };
+// These content checks start a real PDF inspector process; deadline tests set their own short limits.
+const pdfLimits = { ...limits, timeoutMs: 5000 };
 const publicRecord = { address: '8.8.8.8', family: 4 };
 type Hop = {
   status?: number;
@@ -324,12 +326,12 @@ test('PDF需要匹配MIME、严格文件头和结束标记，拒绝伪装及常�
     },
     { headers: { 'content-type': 'application/pdf' }, chunks: [Buffer.from('%PDF-1.7 payload\n%%EOF')] },
   ]);
-  const result = await downloadStudySource('https://source.example.com/paper.pdf', limits);
+  const result = await downloadStudySource('https://source.example.com/paper.pdf', pdfLimits);
   assert.equal(result.extension, 'pdf');
   assert.equal(result.contentType, 'application/pdf');
   assert.deepEqual(result.buffer, pdf);
   for (let i = 0; i < 6; i++)
-    await assert.rejects(downloadStudySource('https://source.example.com/paper.pdf', limits), status(415));
+    await assert.rejects(downloadStudySource('https://source.example.com/paper.pdf', pdfLimits), status(415));
 });
 
 test('下载路径拒绝转义名称和压缩对象流中的 PDF 活动内容', async (t) => {
@@ -342,8 +344,8 @@ test('下载路径拒绝转义名称和压缩对象流中的 PDF 活动内容', 
     { headers: { 'content-type': 'application/pdf' }, chunks: [await objectStreamPdf()] },
   ]);
   for (let i = 0; i < 2; i++)
-    await assert.rejects(downloadStudySource('https://source.example.com/paper.pdf', limits), status(415));
-  assert.equal((await downloadStudySource('https://source.example.com/paper.pdf', limits)).extension, 'pdf');
+    await assert.rejects(downloadStudySource('https://source.example.com/paper.pdf', pdfLimits), status(415));
+  assert.equal((await downloadStudySource('https://source.example.com/paper.pdf', pdfLimits)).extension, 'pdf');
 });
 
 test('HTML转纯文本保留题目与段落，去掉脚本样式对象表单内容且不跟随链接', async (t) => {

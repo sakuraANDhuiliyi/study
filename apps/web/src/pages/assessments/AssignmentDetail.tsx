@@ -17,7 +17,7 @@ import {
   Result,
 } from 'antd';
 import { Clock3, Download, Save, Send, Upload as UploadIcon } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, date, isTeacher, label, useAction, useData } from '../../api';
 import { useAuth } from '../../auth';
 import { EmptyState, PageTitle, Panel, QueryState, Status, useUnsavedWarning } from '../../components/shared';
@@ -35,11 +35,17 @@ import { AssessmentEditor } from './AssessmentEditor';
 
 export function AssignmentDetail() {
   const { id } = useParams();
+  const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const teacher = isTeacher(user);
   const query = useData(`/assignments/${id}`);
   const [submissionPage, setSubmissionPage] = useState(1);
-  const submissions = useData(`/assignments/${id}/submissions?pageSize=15&page=${submissionPage}`, teacher);
+  const target = teacher ? params.get('submission') : null;
+  const targetQuery = target ? '&recordId=' + encodeURIComponent(target) : '';
+  const submissions = useData(
+    `/assignments/${id}/submissions?pageSize=15&page=${target ? 1 : submissionPage}${targetQuery}`,
+    teacher,
+  );
   const [rosterPage, setRosterPage] = useState(1);
   const roster = useData(`/assignments/${id}/roster?pageSize=12&page=${rosterPage}`, teacher);
   const [editOpen, setEditOpen] = useState(false);
@@ -118,6 +124,19 @@ export function AssignmentDetail() {
     setScores(Object.fromEntries(old.map((x: any) => [x.questionVersionId, x.scoreCents / 100])));
     setComments(Object.fromEntries(old.map((x: any) => [x.questionVersionId, x.comment])));
   }
+  useEffect(() => {
+    if (!target || !submissions.data || !query.data) return;
+    const record = submissions.data.items.find((item: { id: string }) => item.id === target);
+    if (record) openGrade(record);
+    else message.info('这份提交已不在当前可见范围');
+    setParams(
+      (previous) => {
+        previous.delete('submission');
+        return previous;
+      },
+      { replace: true },
+    );
+  }, [target, submissions.data, query.data, setParams, message]);
   return (
     <QueryState query={query}>
       {d && (
@@ -137,8 +156,10 @@ export function AssignmentDetail() {
                     <SubmissionExportButton assignmentId={id!} />
                   )}
                 <Status value={d.status} />
-                {teacher && <Button onClick={() => setEditOpen(true)}>编辑作业</Button>}
-                {teacher && d.status === 'draft' && (
+                {teacher && user?.permissions.includes('assessment.manage') && (
+                  <Button onClick={() => setEditOpen(true)}>编辑作业</Button>
+                )}
+                {teacher && user?.permissions.includes('assessment.manage') && d.status === 'draft' && (
                   <Popconfirm
                     title="确认发布给已指定的学生？"
                     onConfirm={() => action.mutateAsync({ path: `/assignments/${id}/publish` })}
@@ -223,6 +244,7 @@ export function AssignmentDetail() {
                             },
                           ]}
                           pagination={{
+                            hideOnSinglePage: true,
                             current: submissionPage,
                             pageSize: 15,
                             total: submissions.data?.total,
@@ -262,6 +284,7 @@ export function AssignmentDetail() {
                             },
                           ]}
                           pagination={{
+                            hideOnSinglePage: true,
                             current: rosterPage,
                             pageSize: 12,
                             total: roster.data?.total,

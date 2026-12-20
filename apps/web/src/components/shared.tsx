@@ -1,4 +1,5 @@
-import { createElement, useEffect, useRef } from 'react';
+import { useAppearance } from '../appearance';
+import React, { createElement, useEffect, useRef } from 'react';
 import { Alert, Button, Empty, Spin, Tag } from 'antd';
 import {
   ArrowUpRight,
@@ -176,14 +177,15 @@ export function Chart({
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { resolved } = useAppearance();
   useEffect(() => {
     let cancelled = false;
     let chart: ECharts | undefined;
     let observer: ResizeObserver | undefined;
     void import('../charts').then((echarts) => {
       if (cancelled || !ref.current) return;
-      chart = echarts.init(ref.current);
-      chart.setOption(option);
+      chart = echarts.init(ref.current, resolved === 'dark' ? 'dark' : undefined);
+      chart.setOption({ backgroundColor: 'transparent', ...option });
       observer = new ResizeObserver(() => chart?.resize());
       observer.observe(ref.current);
     });
@@ -192,21 +194,60 @@ export function Chart({
       observer?.disconnect();
       chart?.dispose();
     };
-  }, [option]);
+  }, [option, resolved]);
   return <div ref={ref} style={{ height, width: '100%' }} role="img" aria-label={accessible} />;
 }
-export const chartTheme = {
-  color: ['#206bc4', '#7a50c4', '#b66a08', '#2b8a3e'],
-  textStyle: { fontFamily: '-apple-system, "PingFang SC", sans-serif', fontSize: 12, color: '#626976' },
+export function chartGradient(from: string, to: string, horizontal = false) {
+  return {
+    type: 'linear' as const,
+    x: 0,
+    y: 0,
+    x2: horizontal ? 1 : 0,
+    y2: horizontal ? 0 : 1,
+    colorStops: [
+      { offset: 0, color: from },
+      { offset: 1, color: to },
+    ],
+  };
+}
+const lightChartTheme = {
+  color: ['#4f46e5', '#8b5cf6', '#f59e0b', '#10b981', '#0ea5e9', '#ec4899'],
+  textStyle: {
+    fontFamily: '-apple-system, "SF Pro Text", "Inter", "PingFang SC", sans-serif',
+    fontSize: 12,
+    color: '#64748b',
+  },
   grid: { left: 35, right: 16, top: 24, bottom: 28 },
-  tooltip: { trigger: 'axis' as const },
+  tooltip: {
+    trigger: 'axis' as const,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    borderWidth: 0,
+    padding: [8, 12],
+    textStyle: { color: '#f8fafc', fontSize: 12 },
+    extraCssText: 'border-radius: 10px; box-shadow: 0 12px 28px -8px rgba(15,23,42,.35);',
+  },
   xAxis: { axisLine: { show: false }, axisTick: { show: false } },
   yAxis: {
-    splitLine: { lineStyle: { color: '#e6e9ed', type: 'dashed' as const } },
+    splitLine: { lineStyle: { color: '#eef2f7', type: 'dashed' as const } },
     axisLine: { show: false },
     axisTick: { show: false },
   },
 };
+const darkChartTheme = {
+  ...lightChartTheme,
+  color: ['#abb5ff', '#c4a7ff', '#f3c17b', '#65d8ac', '#87d1ff', '#ff99bf'],
+  textStyle: { ...lightChartTheme.textStyle, color: '#c3cfe1' },
+  xAxis: { ...lightChartTheme.xAxis, axisLabel: { color: '#b4c2d7' } },
+  yAxis: {
+    ...lightChartTheme.yAxis,
+    axisLabel: { color: '#b4c2d7' },
+    splitLine: { lineStyle: { color: '#41506a', type: 'dashed' as const } },
+  },
+};
+export function useChartTheme() {
+  return useAppearance().resolved === 'dark' ? darkChartTheme : lightChartTheme;
+}
+
 export function useUnsavedWarning(dirty: boolean) {
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
@@ -239,10 +280,21 @@ export function useUnsavedWarning(dirty: boolean) {
   }, [dirty]);
 }
 
-export function RichContent({ content }: { content: string }) {
+export function RichContent({ content, precedingTitle }: { content: string; precedingTitle?: string }) {
   if (!/<\/?(?:p|h[1-6]|ul|ol|li|strong|em|blockquote|pre|code|a|br|img)(?:\s|>)/i.test(content))
     return <span style={{ whiteSpace: 'pre-wrap' }}>{content}</span>;
   const document = new DOMParser().parseFromString(content, 'text/html');
+  // Authored lesson HTML may open with the title already displayed by the viewer.
+  const first = Array.from(document.body.childNodes).find(
+    (node) => node.nodeType === 1 || (node.nodeType === 3 && node.textContent?.trim()),
+  );
+  if (
+    precedingTitle &&
+    first instanceof Element &&
+    /^H[1-6]$/.test(first.tagName) &&
+    first.textContent.trim() === precedingTitle.trim()
+  )
+    first.remove();
   function render(node: Node, key: string): React.ReactNode {
     if (node.nodeType === 3) return node.textContent;
     if (!(node instanceof Element)) return null;

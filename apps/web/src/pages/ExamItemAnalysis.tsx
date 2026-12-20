@@ -167,7 +167,7 @@ export function ExamItemAnalysis({ exam }: { exam: { id: string; graderIds?: str
                             <span>
                               {option.id}. {option.text} · {option.count} 人（{percent(option.percent)}）
                             </span>
-                            <Progress percent={option.percent ?? 0} showInfo={false} strokeColor="#206bc4" />
+                            <Progress percent={option.percent ?? 0} showInfo={false} strokeColor="#4f46e5" />
                           </div>
                         ))}
                       </>

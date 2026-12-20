@@ -1,0 +1,51 @@
+.native-select {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--ui-radius-sm);
+}
+.native-select > select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--native-select-height, 38px);
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  padding: 4px 28px 4px 10px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.native-select-indicator {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  display: grid;
+  width: 24px;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  pointer-events: none;
+}
+.native-select > select:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.native-select:has(select:disabled) {
+  opacity: 0.6;
+}
+@media (forced-colors: active) {
+  .native-select > select {
+    -webkit-appearance: auto;
+    -moz-appearance: auto;
+    appearance: auto;
+  }
+  .native-select-indicator {
+    display: none;
+  }
+}

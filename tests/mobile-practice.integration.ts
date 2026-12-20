@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { extraApiStartupMs } from './helpers/api-startup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +16,7 @@ import { QuestionSelectionService } from '../apps/api/src/assessment/question-se
 import { PracticeService } from '../apps/api/src/assessment/practice.service';
 test(
   'native autonomous practice: immutable first answers, private scope, resumable progress and idempotent creation',
-  { timeout: 180000 },
+  { timeout: 180000 + 2 * extraApiStartupMs },
   async (t) => {
     const f = await createLiveFixture();
     const mobile = async (username: string, fetcher: typeof fetch = fetch) => {

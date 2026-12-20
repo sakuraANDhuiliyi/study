@@ -8,6 +8,8 @@ import {
 } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { hashPasswordAsync } from '../../apps/api/src/auth/password';
 
 const api = process.env.TEST_BASE_URL;
@@ -368,6 +370,45 @@ test('真实后台任务按类型状态筛选、跨页全量概览与机构归�
       '仅查看当前机构',
     );
     for (const item of own.items) expect(item.organizationId).toBe(a.id);
+    const card = row(ordinary.page, own.items[0].id);
+    await expect(card).toHaveCSS('display', 'grid');
+    for (const theme of ['dark', 'light'] as const) {
+      await ordinary.page.emulateMedia({ colorScheme: theme });
+      const geometry = await card.evaluate((el) => {
+        const fields = Array.from(el.querySelectorAll('td[data-label]'));
+        const bounds = el.getBoundingClientRect();
+        return {
+          labels: fields.map((field) => field.getAttribute('data-label')),
+          allVisible: fields.every((field) => {
+            const rect = field.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= bounds.left && rect.right <= bounds.right;
+          }),
+          tableOverflow:
+            el.closest('.ant-table-content')!.scrollWidth - el.closest('.ant-table-content')!.clientWidth,
+          pageOverflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(geometry).toEqual({
+        labels: [
+          '所属机构',
+          '任务类型',
+          '状态',
+          '尝试次数',
+          '计划运行时间（北京时间）',
+          '创建时间（北京时间）',
+          '最近错误',
+        ],
+        allVisible: true,
+        tableOverflow: 0,
+        pageOverflow: 0,
+      });
+      const artifacts = process.env.UI_ROUND6_ARTIFACTS;
+      if (artifacts) {
+        await mkdir(artifacts, { recursive: true });
+        await card.screenshot({ path: join(artifacts, `jobs-real-card-390-${theme}.png`) });
+      }
+    }
+
     await expect(row(ordinary.page, foreignSucceeded.id)).toHaveCount(0);
     expect(await ordinary.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(
       true,

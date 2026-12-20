@@ -11,6 +11,7 @@ import { Actor } from '../auth/auth.guard';
 import { AssessmentContext } from './assessment-context';
 import { content, json, unique } from './assessment-values';
 import * as schema from './assessment.schemas';
+import { examWindow, examWindowFilter } from './exam-window';
 import { ExamAccessService } from './exam-access.service';
 import { QuestionSelectionService } from './question-selection.service';
 import { paginate, publicQuestion } from './scoring';
@@ -50,12 +51,15 @@ export class ExamsService {
       throw new BadRequestException('复核期限必须晚于成绩公开时间');
   }
 
-  async exams(actor: Actor, query: z.infer<typeof schema.listSchema>) {
+  async exams(actor: Actor, query: z.infer<typeof schema.examListSchema>) {
     this.context.require(actor, this.context.student(actor) ? 'learning.use' : 'assessment.manage');
     const ids = await this.context.auth.courseIds(actor);
     if (query.courseId) await this.context.scoped(actor, query.courseId);
     const p = paginate(query);
+    const now = new Date();
+    const student = this.context.student(actor);
     const where: Prisma.ExamWhereInput = {
+      ...(query.window ? { AND: examWindowFilter(query.window, now, student ? actor.id : undefined) } : {}),
       organizationId: actor.organizationId,
       courseId: query.courseId ?? { in: ids },
       ...(query.search ? { title: { contains: query.search } } : {}),
@@ -69,6 +73,7 @@ export class ExamsService {
       this.context.db.exam.findMany({
         where,
         include: {
+          extensions: { where: { userId: actor.id }, select: { deadlineAt: true } },
           attempts: {
             where: { userId: actor.id },
             orderBy: { number: 'desc' },
@@ -90,7 +95,42 @@ export class ExamsService {
       }),
       this.context.db.exam.count({ where }),
     ]);
-    return { items, total, page: p.page, pageSize: p.pageSize, serverTime: new Date().toISOString() };
+    const [courses, released] = await Promise.all([
+      this.context.db.course.findMany({
+        where: { id: { in: items.map((exam) => exam.courseId) }, organizationId: actor.organizationId },
+        select: { id: true, title: true },
+      }),
+      student && items.length
+        ? this.context.db.$queryRaw<{ examId: string; scoreCents: number }[]>`
+          SELECT DISTINCT ON (a."examId") a."examId", a."scoreCents"
+          FROM "ExamAttempt" a
+          JOIN "Exam" e ON e.id = a."examId"
+          JOIN "ExamAudience" audience ON audience."examId" = e.id AND audience."userId" = a."userId"
+          JOIN "Course" c ON c.id = e."courseId" AND c."organizationId" = e."organizationId"
+          JOIN "Enrollment" en ON en."courseId" = c.id AND en."userId" = a."userId"
+          WHERE a."examId" IN (${Prisma.join(items.map((exam) => exam.id))})
+            AND a."userId" = ${actor.id} AND e."organizationId" = ${actor.organizationId}
+            AND en.active AND c.status IN ('PUBLISHED', 'ARCHIVED') AND audience.eligible
+            AND e.status = 'published' AND e."scoreReleaseAt" <= ${now}
+            AND a."releaseStatus" = 'released' AND a."gradingStatus" = 'graded'
+            AND a.status IN ('submitted', 'timed_out') AND a."scoreCents" IS NOT NULL
+          ORDER BY a."examId", a.number DESC`
+        : [],
+    ]);
+    const names = new Map(courses.map((course) => [course.id, course.title]));
+    const scores = new Map(released.map((attempt) => [attempt.examId, attempt.scoreCents]));
+    return {
+      items: items.map(({ extensions, ...exam }) => ({
+        ...exam,
+        courseTitle: names.get(exam.courseId),
+        window: examWindow(exam, now, student ? extensions[0]?.deadlineAt : undefined),
+        publishedScoreCents: scores.get(exam.id) ?? null,
+      })),
+      total,
+      page: p.page,
+      pageSize: p.pageSize,
+      serverTime: now.toISOString(),
+    };
   }
 
   async createExam(actor: Actor, input: z.infer<typeof schema.examSchema>) {

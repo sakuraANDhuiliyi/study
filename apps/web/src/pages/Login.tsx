@@ -1,3 +1,5 @@
+import { CommandMenu } from '../components/navigation/CommandMenu';
+import { ThemeControl } from '../components/navigation/ThemeControl';
 import { useState } from 'react';
 import { Alert, Button, Form, Input, Segmented } from 'antd';
 import { BookOpen, ArrowRight, ShieldCheck } from 'lucide-react';
@@ -52,6 +54,8 @@ export function Login() {
   }
   return (
     <main className="signin-screen">
+      <CommandMenu guest />
+      <ThemeControl />
       <div className="signin-container">
         <header className="signin-brand">
           <div className="signin-brand-title">
@@ -80,6 +84,7 @@ export function Login() {
             {!recovering && (
               <Segmented
                 block
+                className="signin-mode"
                 aria-label="登录或注册"
                 value={registering ? 'register' : 'login'}
                 options={[
@@ -87,7 +92,6 @@ export function Login() {
                   { value: 'register', label: '个人注册' },
                 ]}
                 disabled={busy}
-                style={{ marginBottom: 24 }}
                 onChange={(value) => {
                   setRegistering(value === 'register');
                   setError('');
@@ -186,7 +190,7 @@ export function Login() {
                         }),
                       ]}
                     >
-                      <Input.Password autoComplete="new-password" />
+                      <Input.Password autoComplete="new-password" placeholder="请再次输入密码" />
                     </Form.Item>
                   )}
                 </>
@@ -202,28 +206,26 @@ export function Login() {
                 {recovering ? '使用恢复码设置新密码' : registering ? '注册并开始学习' : '登录学习平台'}
               </Button>
             </Form>
-            <p className="signin-help">
-              {registering
-                ? '个人账号可使用学习工具；之后也可通过邀请码申请加入组织。'
-                : '忘记密码时可使用本人预留的恢复码。'}
-            </p>
-            <Button
-              type="link"
-              block
-              disabled={busy}
-              onClick={() => {
-                setRecovering(!recovering);
-                setRegistering(false);
-                setError('');
-                setNotice('');
-                form.resetFields(['password', 'code', 'newPassword', 'confirm']);
-              }}
-            >
-              {recovering ? '返回账号登录' : '使用预留恢复码恢复账号'}
-            </Button>
+            {!recovering && !registering && <p className="signin-help">忘记密码时可使用本人预留的恢复码。</p>}
+            {!registering && (
+              <Button
+                type="link"
+                block
+                disabled={busy}
+                onClick={() => {
+                  setRecovering(!recovering);
+                  setRegistering(false);
+                  setError('');
+                  setNotice('');
+                  form.resetFields(['password', 'code', 'newPassword', 'confirm']);
+                }}
+              >
+                {recovering ? '返回账号登录' : '使用预留恢复码恢复账号'}
+              </Button>
+            )}
           </div>
 
-          {import.meta.env.DEV && (
+          {import.meta.env.DEV && !registering && !recovering && (
             <div className="signin-development">
               <div className="signin-development-heading">
                 <strong>开发环境账号</strong>

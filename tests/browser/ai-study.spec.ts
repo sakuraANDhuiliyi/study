@@ -85,7 +85,7 @@ async function login(page: Page, username = 'student') {
   await page.goto('/ai-study');
   await expect(page.locator('main')).toBeVisible();
 }
-async function fixtures(page: Page, configured = true) {
+async function fixtures(page: Page, configured = true, searchProvider: 'deepseek' | 'openai' = 'deepseek') {
   let current = report();
   let generated = 0;
   let searched = 0;
@@ -140,7 +140,7 @@ async function fixtures(page: Page, configured = true) {
         analysis: { available: configured, reason: configured ? '' : '尚未填写 API key' },
         search: { available: configured, reason: configured ? '' : '尚未配置搜索服务' },
         model: 'fixture-model',
-        searchProvider: 'openai',
+        searchProvider,
         limits: { maxMistakes: 10, dailyRequests: 20, maxDownloadMb: 10 },
       });
     if (url.pathname.endsWith('/export'))
@@ -171,7 +171,7 @@ async function fixtures(page: Page, configured = true) {
       current.search = {
         query: request.postDataJSON().query,
         summary,
-        provider: 'openai',
+        provider: searchProvider,
         searchedAt: stamp,
         sources: [
           {
@@ -292,6 +292,7 @@ test('Mocked API contract: selected mistakes survive pagination and errors; repo
   await page.getByLabel('搜索关键词', { exact: true }).fill('概念辨析 官方课程资料');
   await page.getByRole('button', { name: '联网搜索', exact: true }).click();
   await expect(page.getByRole('heading', { name: '参考来源 · 2 条', exact: true })).toBeVisible();
+  await expect(page.locator('.ai-search-result-heading').getByText(/· DeepSeek$/)).toBeVisible();
   const citation = page.locator('.ai-inline-citation');
   await expect(citation).toHaveText('核对概念[1]');
   await expect(citation).toHaveAttribute('href', 'https://example.org/learning/concepts');
@@ -325,7 +326,7 @@ test('Mocked API contract: AI study is usable at 390px and download failures rem
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await fixtures(page);
+  await fixtures(page, true, 'openai');
   await login(page);
   await page.goto('/ai-study');
   await expect(page.getByRole('heading', { name: 'AI 错题复盘', exact: true })).toBeVisible();

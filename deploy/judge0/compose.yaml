@@ -6,7 +6,10 @@ x-logging: &bounded-logging
     max-size: 10m
     max-file: '3'
 x-judge: &judge
-  image: judge0/judge0:1.13.1
+  image: study-judge0-ce:1.13.1-study1
+  build:
+    context: .
+    dockerfile: Dockerfile
   platform: linux/amd64
   privileged: true # Required by upstream isolate. The dedicated VM is the trust boundary.
   volumes:
@@ -22,17 +25,49 @@ x-judge: &judge
 services:
   server:
     <<: *judge
-    ports:
-      - '127.0.0.1:2358:2358'
+    command: ['/bin/bash', '/study/server-bootstrap.sh']
     cpus: 1.0
     mem_limit: 1g
     pids_limit: 256
+    healthcheck:
+      test: ['CMD', 'ruby', '/study/healthcheck.rb']
+      interval: 10s
+      timeout: 7s
+      start_period: 20s
+      retries: 9
   workers:
     <<: *judge
-    command: ['./scripts/workers']
+    command: ['/bin/bash', '/study/worker-bootstrap.sh']
     cpus: 2.0
     mem_limit: 2g
     pids_limit: 512
+  gateway:
+    image: nginx:1.30.5-alpine
+    user: '101:101'
+    entrypoint: ['nginx']
+    command: ['-g', 'daemon off;']
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:size=32m,mode=1777']
+    volumes:
+      - ./gateway.nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '127.0.0.1:2358:8080'
+    networks: [isolated, gateway_access]
+    cpus: 0.25
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded-logging
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -S -O /dev/null http://127.0.0.1:8080/about 2>&1 | grep -q "HTTP/1.1 401"']
+      interval: 10s
+      timeout: 5s
+      retries: 9
   db:
     image: postgres:16-alpine
     env_file: ./judge0.conf
@@ -67,5 +102,7 @@ services:
 networks:
   isolated:
     internal: true
+  gateway_access:
+    driver: bridge
 volumes:
   judge-data:

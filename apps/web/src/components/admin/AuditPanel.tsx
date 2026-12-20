@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Input, Spin, Table, Tag } from 'antd';
 import { Download, RefreshCw } from 'lucide-react';
@@ -13,7 +13,9 @@ import {
   type AuditResponse,
   type AuditExportSnapshot,
 } from './audit.types';
+import { cardColumn } from './card-column';
 import './audit.css';
+import './record-cards.css';
 
 // A known rejected snapshot remains rejected when a cached filter/page is remounted.
 // Weak keys avoid retaining personal log contents or identities beyond Query's cache.
@@ -276,9 +278,9 @@ function AuditPanelContent({
           : '当前机构全部审计'}
       </div>
       {(query.isLoading || (blocked && query.isFetching)) && (
-        <p role="status" aria-label="审计加载状态">
+        <div role="status" aria-label="审计加载状态">
           <Spin size="small" /> 正在加载审计日志…
-        </p>
+        </div>
       )}
       {readError && (
         <Alert
@@ -308,14 +310,14 @@ function AuditPanelContent({
           <p role="status" aria-label="审计匹配数量">
             匹配 {data.total} 条审计记录 · 第 {data.page} 页{query.isFetching ? ' · 正在刷新' : ''}
           </p>
-          <div className="audit-table">
+          <div className="audit-table admin-record-cards">
             <Table
               rowKey="id"
               dataSource={data.items}
               onRow={(record) =>
                 ({ 'data-testid': `audit-row-${record.id}` }) as React.HTMLAttributes<HTMLTableRowElement>
               }
-              scroll={{ x: 1050 }}
+              scroll={{ x: 'var(--admin-record-width, 1050px)' }}
               size="middle"
               expandable={{
                 expandedRowRender: (record) => (
@@ -324,13 +326,13 @@ function AuditPanelContent({
               }}
               columns={[
                 {
-                  title: '时间（北京时间）',
+                  ...cardColumn('时间（北京时间）'),
                   dataIndex: 'createdAt',
                   render: (value: string) => auditTimestamp(value),
                   width: 190,
                 },
                 {
-                  title: '操作人',
+                  ...cardColumn('操作人'),
                   render: (_, record) => (
                     <div>
                       {record.actorName}
@@ -341,31 +343,48 @@ function AuditPanelContent({
                   width: 180,
                 },
                 {
-                  title: '操作',
+                  ...cardColumn('操作'),
+                  className: 'admin-audit-action',
                   dataIndex: 'action',
-                  render: (value: string) => <Tag>{value}</Tag>,
+                  render: (value: string) => (
+                    <Tag>
+                      {value.split('.').map((segment, index) => (
+                        <Fragment key={index}>
+                          {index > 0 && (
+                            <>
+                              .<wbr />
+                            </>
+                          )}
+                          {segment}
+                        </Fragment>
+                      ))}
+                    </Tag>
+                  ),
                   width: 180,
                 },
                 {
-                  title: '资源类型',
+                  ...cardColumn('资源类型'),
                   dataIndex: 'resourceType',
                   render: (value: string | null) => value ?? '—',
                   width: 125,
                 },
                 {
-                  title: '资源标识',
+                  ...cardColumn('资源标识'),
+                  className: 'admin-audit-key',
                   dataIndex: 'resourceId',
                   render: (value: string | null) => value ?? '—',
                   width: 180,
                 },
                 {
-                  title: '追踪 ID',
+                  ...cardColumn('追踪 ID'),
+                  className: 'admin-audit-key',
                   dataIndex: 'requestId',
                   render: (value: string | null) => value ?? '—',
                   width: 180,
                 },
               ]}
               pagination={{
+                hideOnSinglePage: true,
                 current: page,
                 pageSize: 20,
                 total: data.total,

@@ -1,0 +1,128 @@
+.course-directory,
+.course-reader .lesson-view {
+  min-width: 0;
+}
+.course-directory-toggle {
+  display: none;
+}
+.course-reader .lesson-view h2[tabindex] {
+  scroll-margin-top: calc(var(--topbar-height) + 18px);
+  overflow-wrap: anywhere;
+}
+.lesson-navigation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+.lesson-navigation button,
+.course-directory-toggle {
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  cursor: pointer;
+}
+.lesson-navigation button {
+  display: flex;
+  min-width: 0;
+  padding: 12px;
+  text-align: left;
+}
+.lesson-navigation button:last-child {
+  justify-content: flex-end;
+  text-align: right;
+}
+.lesson-navigation button:disabled {
+  color: var(--ui-muted);
+  background: var(--ui-surface-muted);
+  border-style: dashed;
+  cursor: default;
+}
+.lesson-navigation button:enabled:hover,
+.course-directory-toggle:hover {
+  background: var(--ui-primary-soft);
+  border-color: var(--ui-primary);
+}
+.lesson-navigation svg,
+.course-directory-toggle svg {
+  flex: none;
+  color: var(--ui-primary);
+}
+.lesson-navigation button:disabled svg {
+  color: inherit;
+}
+.lesson-navigation button > span,
+.course-directory-toggle > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lesson-navigation small,
+.course-directory-toggle small {
+  color: var(--ui-text-3);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lesson-note-inline {
+  margin-top: 10px;
+  padding: clamp(14px, 2vw, 24px);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+}
+.lesson-note-inline header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lesson-note-inline h3,
+.lesson-note-inline .note-source {
+  margin: 0;
+}
+.lesson-note-inline:focus-visible,
+.lesson-navigation button:focus-visible,
+.course-directory-toggle:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 3px;
+}
+@media (max-width: 767.98px) {
+  .course-reader.learning-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .course-directory-toggle {
+    display: flex;
+    padding: 10px 14px;
+    width: 100%;
+    text-align: left;
+  }
+  .course-directory-toggle > span {
+    flex: 1;
+  }
+  .course-directory-toggle[aria-expanded='true'] > svg:last-child {
+    transform: rotate(180deg);
+  }
+  .course-directory > div:not(.is-open) {
+    display: none;
+  }
+  .course-directory > .is-open {
+    margin-top: 8px;
+  }
+  .course-directory .lesson-sidebar .ant-collapse {
+    display: block;
+  }
+  .course-reader .lesson-view {
+    padding: 17px;
+  }
+  .lesson-navigation {
+    gap: 8px;
+  }
+  .lesson-navigation button {
+    padding: 10px 8px;
+    gap: 4px;
+  }
+}

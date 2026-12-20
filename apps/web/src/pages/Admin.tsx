@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
   AutoComplete,
@@ -23,6 +23,8 @@ import { Plus, Download, Upload as UploadIcon } from 'lucide-react';
 import { useAuth } from '../auth';
 import { RemoteSelect } from '../components/RemoteSelect';
 import { AuditPanel } from '../components/admin/AuditPanel';
+import { cardColumn } from '../components/admin/card-column';
+import '../components/admin/record-cards.css';
 import { JobsPanel } from '../components/admin/JobsPanel';
 import { date, label, queryString, send, useAction, useData } from '../api';
 import { PageTitle, Panel, QueryState, Status } from '../components/shared';
@@ -68,13 +70,14 @@ export function AdminUsers() {
       content: (
         <Table
           rowKey="id"
+          className="admin-record-cards"
           dataSource={result.results || []}
           columns={[
-            { title: '账号标识', dataIndex: 'id' },
-            { title: '结果', dataIndex: 'ok', render: (v) => (v ? '成功' : '失败') },
-            { title: '失败原因', dataIndex: 'error' },
+            { ...cardColumn('账号标识'), dataIndex: 'id' },
+            { ...cardColumn('结果'), dataIndex: 'ok', render: (v) => (v ? '成功' : '失败') },
+            { ...cardColumn('失败原因'), dataIndex: 'error' },
           ]}
-          pagination={{ pageSize: 8 }}
+          pagination={{ hideOnSinglePage: true, pageSize: 8 }}
         />
       ),
     });
@@ -155,7 +158,7 @@ export function AdminUsers() {
           </Space>
         }
       />
-      <div className="filter-bar">
+      <div className="filter-bar admin-user-filters">
         <Input.Search
           allowClear
           placeholder="搜索姓名或账号"
@@ -179,7 +182,6 @@ export function AdminUsers() {
             label: label(value),
           }))}
         />
-        <span className="filter-count">共 {query.data?.total || 0} 位用户</span>
         <Select
           aria-label="学生专业筛选"
           allowClear
@@ -211,19 +213,30 @@ export function AdminUsers() {
             </Popconfirm>
           </Space>
         )}
+        <span className="filter-count">共 {query.data?.total || 0} 位用户</span>
       </div>
       <Panel>
         <QueryState query={query}>
           <Table
             rowKey="id"
+            className="admin-users-table admin-record-cards"
+            scroll={{ x: 'var(--admin-record-width, 850px)' }}
             rowSelection={{
+              columnTitle: (checkbox) => (
+                <span className="admin-page-check">
+                  {checkbox}
+                  <label className="admin-page-check-label" htmlFor="admin-check-page">选择本页</label>
+                </span>
+              ),
+              getTitleCheckboxProps: () => ({ id: 'admin-check-page', 'aria-label': '选择本页用户' }),
               selectedRowKeys: selectedIds,
               preserveSelectedRowKeys: true,
               onChange: (keys) => setSelectedIds(keys as string[]),
-              getCheckboxProps: (r: any) => ({ disabled: r.id === user?.id }),
+              getCheckboxProps: (r: any) => ({ disabled: r.id === user?.id, 'aria-label': '选择用户 ' + r.username }),
             }}
             dataSource={query.data?.items || []}
             pagination={{
+              hideOnSinglePage: true,
               current: page,
               total: query.data?.total,
               pageSize: 15,
@@ -233,7 +246,8 @@ export function AdminUsers() {
             }}
             columns={[
               {
-                title: '用户',
+                ...cardColumn('用户'),
+                className: 'admin-user-identity',
                 dataIndex: 'name',
                 render: (v, r: any) => (
                   <div>
@@ -245,7 +259,7 @@ export function AdminUsers() {
                 ),
               },
               {
-                title: '角色',
+                ...cardColumn('角色'),
                 dataIndex: 'roles',
                 render: (v: any) => (
                   <Space size={3} wrap>
@@ -256,23 +270,30 @@ export function AdminUsers() {
                   </Space>
                 ),
               },
-              { title: '学号 / 工号', dataIndex: 'studentNo', render: (v) => v || '—' },
               {
-                title: '专业',
+                ...cardColumn('学号 / 工号'),
+                width: 116,
+                className: 'admin-identifier',
+                dataIndex: 'studentNo',
+                render: (v) => v || '—',
+              },
+              {
+                ...cardColumn('专业'),
                 dataIndex: 'majorId',
                 render: (value) =>
                   majors.data?.items.find((item) => item.id === value)?.name ||
                   (value ? '已设置专业' : '未指定'),
               },
               {
-                title: '状态',
+                ...cardColumn('状态'),
                 render: (_, r: any) => (
                   <Status value={r.status || (r.active === false ? 'DISABLED' : 'ACTIVE')} />
                 ),
               },
-              { title: '创建时间', dataIndex: 'createdAt', render: (v) => date(v) },
+              { ...cardColumn('创建时间'), dataIndex: 'createdAt', render: (v) => date(v) },
               {
-                title: '操作',
+                ...cardColumn('操作'),
+                className: 'admin-user-actions',
                 render: (_, r: any) => (
                   <Space size={0}>
                     <Button type="link" onClick={() => open(r)}>
@@ -440,20 +461,21 @@ export function AdminUsers() {
             <Table
               size="small"
               rowKey={(_, i) => String(i)}
+              className="admin-record-cards"
               dataSource={preview.errors?.length ? preview.errors : preview.preview || []}
               columns={
                 preview.errors?.length
                   ? [
-                      { title: '行号', dataIndex: 'row' },
-                      { title: '错误原因', dataIndex: 'message' },
+                      { ...cardColumn('行号'), dataIndex: 'row' },
+                      { ...cardColumn('错误原因'), dataIndex: 'message' },
                     ]
                   : [
-                      { title: '账号', dataIndex: 'username' },
-                      { title: '姓名', dataIndex: 'name' },
-                      { title: '角色', dataIndex: 'role', render: label },
+                      { ...cardColumn('账号'), dataIndex: 'username' },
+                      { ...cardColumn('姓名'), dataIndex: 'name' },
+                      { ...cardColumn('角色'), dataIndex: 'role', render: label },
                     ]
               }
-              pagination={{ pageSize: 5 }}
+              pagination={{ hideOnSinglePage: true, pageSize: 5 }}
             />
           </>
         )}
@@ -589,6 +611,7 @@ export function Organization() {
             columns={columns}
             dataSource={query.data?.items || []}
             pagination={{
+              hideOnSinglePage: true,
               current: page,
               pageSize: 15,
               total: query.data?.total,
@@ -739,6 +762,7 @@ export function Organization() {
               },
             ]}
             pagination={{
+              hideOnSinglePage: true,
               current: memberPage,
               pageSize: 8,
               total: memberQuery.data?.total,
@@ -834,8 +858,19 @@ export function Organization() {
   );
 }
 export function Audit() {
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') === 'jobs' ? 'jobs' : 'audit');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const tab = (params.get('tab') ?? location.state?.auditTab) === 'jobs' ? 'jobs' : 'audit';
+  function setTab(next: string) {
+    // Explicit links select a tab through the URL. Manual selection belongs to this history entry.
+    const search = new URLSearchParams(location.search);
+    search.delete('tab');
+    navigate(
+      { pathname: location.pathname, search: search.toString(), hash: location.hash },
+      { replace: true, state: { ...location.state, auditTab: next } },
+    );
+  }
   return (
     <>
       <PageTitle
@@ -1077,7 +1112,7 @@ export function RolePermissions() {
             rowKey="id"
             dataSource={roles}
             columns={[
-              { title: '角色', render: (_, r: any) => label(r.id) },
+              { title: '角色', className: 'admin-role-name', width: 115, render: (_, r: any) => label(r.id) },
               { title: '说明', dataIndex: 'description' },
               {
                 title: '功能权限',
@@ -1085,7 +1120,14 @@ export function RolePermissions() {
                   <Space wrap size={3}>
                     {(r.permissions || []).map((p: any) => {
                       const value = typeof p === 'string' ? p : p.permissionId || p.permission?.id || p.id;
-                      return <Tag key={value}>{value}</Tag>;
+                      const name =
+                        p.permission?.name || available.find((item: any) => item.id === value)?.name;
+                      return (
+                        <Tag key={value} className="admin-permission-tag">
+                          {name && <span>{name}</span>}
+                          <code>{value}</code>
+                        </Tag>
+                      );
                     })}
                   </Space>
                 ),

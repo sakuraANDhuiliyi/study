@@ -1,3 +1,4 @@
+import { useAppearance } from '../../appearance';
 import {
   Component,
   Suspense,
@@ -57,7 +58,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   });
   const [fullscreen, setFullscreen] = useState(false);
   const [fontSize, setFontSize] = useState(14);
-  const [theme, setTheme] = useState('vs');
+  const { resolved } = useAppearance();
+  const [preference, setPreference] = useState('system');
+  const theme = preference === 'system' ? (resolved === 'dark' ? 'vs-dark' : 'vs') : preference;
   const [wrapped, setWrapped] = useState(false);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -129,7 +132,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   );
   return (
     <div
-      className={`algo-professional-editor ${fullscreen ? 'is-fullscreen' : ''} ${theme === 'vs-dark' ? 'is-dark' : ''}`}
+      className={`algo-professional-editor ${fullscreen ? 'is-fullscreen' : ''} ${theme === 'vs-dark' ? 'is-dark' : 'is-light'}`}
       role={fullscreen ? 'dialog' : undefined}
       aria-modal={fullscreen || undefined}
       aria-label={fullscreen ? '全屏代码编辑器' : undefined}
@@ -146,9 +149,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
           <Select
             aria-label="编辑器主题"
             size="small"
-            value={theme}
-            onChange={setTheme}
+            value={preference}
+            onChange={setPreference}
             options={[
+              { value: 'system', label: '跟随平台' },
               { value: 'vs', label: '浅色' },
               { value: 'vs-dark', label: '深色' },
             ]}
@@ -241,7 +245,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
         )}
       </div>
       <div className="algo-editor-shortcuts">
-        <span>Ctrl / ⌘ + Enter 运行 · + Shift 提交 · Ctrl / ⌘ + S 保存</span>
+        <span>Ctrl / ⌘ + Enter 运行 · Ctrl / ⌘ + Shift + Enter 提交 · Ctrl / ⌘ + S 保存</span>
         {fullscreen && (
           <div>
             <Button size="small" onClick={props.onSave}>

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { extraApiStartupMs } from './helpers/api-startup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
@@ -11,7 +12,7 @@ import { examApi } from '../apps/mobile/src/exam-model';
 import { AuthService } from '../apps/api/src/auth/auth.service';
 test(
   'native student exams: real database scope, timers, CAS, receipts and released review',
-  { timeout: 240000 },
+  { timeout: 240000 + 2 * extraApiStartupMs },
   async (t) => {
     const f = await createLiveFixture();
     const login = async (username: string) => {

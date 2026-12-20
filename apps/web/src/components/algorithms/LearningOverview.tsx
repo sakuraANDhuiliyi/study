@@ -1,6 +1,6 @@
 import { Button, Collapse, Progress, Tag, Tooltip } from 'antd';
 import { ArrowRight, CalendarDays, CheckCircle2, Flame, Route, Target } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useData } from '../../api';
 import { QueryState } from '../shared';
 import type { ProblemCard } from './types';
@@ -51,6 +51,7 @@ function RecommendedProblem({
   );
 }
 export function LearningOverview() {
+  const navigate = useNavigate();
   const query = useData<Overview>('/algorithms/overview');
   return (
     <QueryState query={query}>
@@ -153,11 +154,13 @@ export function LearningOverview() {
                         {plan.level} · 建议 {plan.estimatedDays} 天
                       </span>
                       {plan.nextProblemId ? (
-                        <Link to={`/algorithms/${plan.nextProblemId}`}>
-                          <Button size="small" type="primary">
-                            继续学习 <ArrowRight size={13} />
-                          </Button>
-                        </Link>
+                        <Button
+                          size="small"
+                          type="primary"
+                          onClick={() => navigate(`/algorithms/${plan.nextProblemId}`)}
+                        >
+                          继续学习 <ArrowRight size={13} />
+                        </Button>
                       ) : (
                         <Tag color="green">已完成此计划</Tag>
                       )}

@@ -23,7 +23,7 @@
 .audit-time-hint {
   grid-column: 1 / -1;
   margin: 0;
-  color: #52627a;
+  color: var(--ui-text-2);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -35,7 +35,7 @@
   gap: 8px;
 }
 .audit-export-hint {
-  color: #52627a;
+  color: var(--ui-text-2);
   font-size: 13px;
 }
 .audit-applied {
@@ -60,7 +60,7 @@
   overflow-wrap: anywhere;
 }
 .audit-table small {
-  color: #52627a;
+  color: var(--ui-text-2);
 }
 .audit-table .audit-detail {
   max-height: 320px;
@@ -108,4 +108,49 @@
   .audit-export-content {
     min-width: 0;
   }
+}
+
+.audit-filters input[type='datetime-local'] {
+  width: 100%;
+  height: 38px;
+  padding-inline: 11px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.audit-filters input[type='datetime-local']:focus-visible,
+.jobs-filters select:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 1px;
+}
+.audit-export-hint {
+  border-inline-start: 3px solid var(--ui-border-strong);
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: var(--ui-surface-muted);
+}
+.audit-panel,
+.jobs-panel {
+  cursor: auto;
+}
+.admin-user-filters .filter-count {
+  margin-inline-start: auto;
+}
+.admin-users-table .ant-table-thead th.admin-identifier,
+.admin-role-name {
+  white-space: nowrap;
+}
+.admin-permission-tag.ant-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  margin-inline-end: 0;
+}
+.admin-permission-tag code {
+  font-size: 11px;
+  color: var(--ui-text-3);
 }

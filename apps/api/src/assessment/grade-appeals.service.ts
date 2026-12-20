@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import { Actor } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../common/prisma.service';
@@ -129,17 +130,29 @@ export class GradeAppealsService {
     const ids = await this.context.auth.courseIds(actor);
     if (query.courseId) await this.context.scoped(actor, query.courseId);
     const p = paginate(query);
-    const where = {
+    const student = this.context.student(actor);
+    const now = new Date();
+    const decision = ['approved', 'rejected'].includes(query.status ?? '') ? query.status : undefined;
+    const keyword = query.search?.trim();
+    const where: Prisma.GradeAppealWhereInput = {
       ...(query.recordId ? { id: query.recordId } : {}),
-      ...(this.context.student(actor) ? { userId: actor.id } : {}),
-      ...(query.status ? { status: query.status } : {}),
+      ...(student ? { userId: actor.id } : {}),
+      ...(decision ? { status: 'resolved', decision } : query.status ? { status: query.status } : {}),
+      ...(keyword
+        ? {
+            OR: [
+              { reason: { contains: keyword, mode: 'insensitive' } },
+              { attempt: { exam: { title: { contains: keyword, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
       attempt: {
+        ...(student && decision ? { releaseStatus: 'released', gradingStatus: 'graded' } : {}),
         exam: {
           organizationId: actor.organizationId,
           courseId: query.courseId ?? { in: ids },
-          ...(this.context.student(actor)
-            ? {}
-            : { OR: [{ graderIds: { isEmpty: true } }, { graderIds: { has: actor.id } }] }),
+          ...(student && decision ? { scoreReleaseAt: { lte: now } } : {}),
+          ...(!student ? { OR: [{ graderIds: { isEmpty: true } }, { graderIds: { has: actor.id } }] } : {}),
         },
       },
     };
@@ -163,19 +176,34 @@ export class GradeAppealsService {
       }),
       this.context.db.gradeAppeal.count({ where }),
     ]);
-    const safeItems = this.context.student(actor)
-      ? items.map((row) => {
-          const visible = reviewScoreVisible(row.attempt, new Date());
-          return {
-            ...row,
-            resolution: visible ? row.resolution : null,
-            attempt: {
-              ...row.attempt,
-              scoreCents: visible && row.attempt.gradingStatus === 'graded' ? row.attempt.scoreCents : null,
+    const [courses, students] = items.length
+      ? await Promise.all([
+          this.context.db.course.findMany({
+            where: {
+              organizationId: actor.organizationId,
+              id: { in: items.map((r) => r.attempt.exam.courseId) },
             },
-          };
-        })
-      : items;
+            select: { id: true, title: true },
+          }),
+          this.context.db.user.findMany({
+            where: { organizationId: actor.organizationId, id: { in: items.map((r) => r.userId) } },
+            select: { id: true, name: true },
+          }),
+        ])
+      : [[], []];
+    const courseTitles = new Map(courses.map((r) => [r.id, r.title]));
+    const names = new Map(students.map((r) => [r.id, r.name]));
+    const safeItems = items.map((row) => {
+      const visible = !student || reviewScoreVisible(row.attempt, now);
+      return {
+        ...row,
+        courseTitle: courseTitles.get(row.attempt.exam.courseId),
+        studentName: names.get(row.userId),
+        resolution: visible ? row.resolution : null,
+        decision: visible ? row.decision : null,
+        attempt: { ...row.attempt, scoreCents: visible ? row.attempt.scoreCents : null },
+      };
+    });
     return { items: safeItems, total, page: p.page, pageSize: p.pageSize };
   }
 
@@ -185,6 +213,8 @@ export class GradeAppealsService {
     if (!appeal) throw new NotFoundException('复核申请不存在');
     const attempt = await this.access.attemptAccess(actor, appeal.attemptId, true);
     if (input.scoreCents !== undefined) this.context.require(actor, 'grade.revise');
+    if (input.decision === 'rejected' && input.scoreCents !== undefined)
+      throw new BadRequestException('驳回申请时不能修订成绩');
     if (input.scoreCents !== undefined && input.scoreCents > attempt.exam.totalCents)
       throw new BadRequestException('复核总分不能超过试卷满分');
     const result = await this.context.db.$transaction(async (tx) => {
@@ -205,6 +235,7 @@ export class GradeAppealsService {
         where: { id, status: 'pending' },
         data: {
           status: 'resolved',
+          decision: input.decision,
           resolution: input.resolution,
           resolvedBy: actor.id,
           resolvedAt: new Date(),

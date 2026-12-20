@@ -128,3 +128,54 @@ test('非指定教师在所有答卷与成绩入口都在读取业务数据前�
   assert.equal(await access.attemptAccess(actor('assigned'), 'attempt'), attempt);
   assert.equal(await access.attemptAccess(actor('student', 'STUDENT'), 'attempt'), attempt);
 });
+
+test('复核结论筛选将本人、可见成绩及守卫课程条件同时用于明细和计数', async () => {
+  const { service: target } = assessmentServices(
+    {
+      gradeAppeal: {
+        async findMany({ where, skip, take }: { where: object; skip: number; take: number }) {
+          assert.equal(skip, 10);
+          assert.equal(take, 10);
+          checkScope(where);
+          return [];
+        },
+        async count({ where }: { where: object }) {
+          checkScope(where);
+          return 3;
+        },
+      },
+      $transaction: (operations: Promise<unknown>[]) => Promise.all(operations),
+    },
+    { require() {}, courseIds: async () => ['course-visible'] },
+  );
+  function checkScope(where: object) {
+    const { attempt, ...rest } = where as {
+      attempt: {
+        exam: { scoreReleaseAt: { lte: Date }; courseId: object; organizationId: string };
+        releaseStatus: string;
+        gradingStatus: string;
+      };
+    };
+    assert.deepEqual(rest, {
+      userId: 'student',
+      status: 'resolved',
+      decision: 'approved',
+      OR: [
+        { reason: { contains: 'SQL', mode: 'insensitive' } },
+        { attempt: { exam: { title: { contains: 'SQL', mode: 'insensitive' } } } },
+      ],
+    });
+    assert.deepEqual(attempt.exam.courseId, { in: ['course-visible'] });
+    assert.equal(attempt.exam.organizationId, 'review-org');
+    assert.ok(attempt.exam.scoreReleaseAt.lte instanceof Date);
+    assert.equal(attempt.releaseStatus, 'released');
+    assert.equal(attempt.gradingStatus, 'graded');
+  }
+  const result = await target.appeals(actor('student', 'STUDENT'), {
+    page: 2,
+    pageSize: 10,
+    status: 'approved',
+    search: ' SQL ',
+  });
+  assert.deepEqual(result, { items: [], total: 3, page: 2, pageSize: 10 });
+});

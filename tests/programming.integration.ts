@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { apiStartupPolls, extraApiStartupMs } from './helpers/api-startup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +18,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test(
   'programming workspace: private multi-file projects, immutable snapshots and reviewed DeepSeek proposals',
-  { timeout: 120000 },
+  { timeout: 120000 + extraApiStartupMs },
   async (t) => {
     assert.notEqual(process.env.NODE_ENV, 'production');
     const database = new URL(process.env.DATABASE_URL!);
@@ -176,7 +177,7 @@ test(
     }
     try {
       let ready = false;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < apiStartupPolls; i++) {
         if (api.exitCode !== null) throw new Error('Isolated API stopped before ready');
         try {
           if ((await fetch(`${origin}/api/health`)).ok) {
@@ -321,6 +322,33 @@ test(
             await outsider.call(path(), 'DELETE', undefined, 404);
             await outsider.call(`${path()}/preview`, 'POST', { revision: 0, files: project.files }, 404);
             await outsider.call(`${path()}/ai-drafts`, 'POST', { revision: 0, prompt: '越权' }, 404);
+          }
+        },
+      );
+      await t.test(
+        'title search filters before pagination and counts only projects in the current owner scope',
+        async () => {
+          const created: string[] = [];
+          try {
+            for (const title of ['编程_ROUND%5 A', '编程_ROUND%5 B', '编程xROUNDx5 C']) {
+              const item = await owner.call('/programming/projects', 'POST', {
+                title,
+                templateId: 'starter',
+              });
+              created.push(item.id);
+            }
+            const endpoint = '/programming/projects?search=' + encodeURIComponent('_round%5') + '&pageSize=1';
+            const first = await owner.call(endpoint);
+            const second = await owner.call(endpoint + '&page=2');
+            assert.equal(first.total, 2);
+            assert.equal(first.ownedTotal, (await owner.call('/programming/projects')).total);
+            assert.deepEqual(new Set([first.items[0].id, second.items[0].id]), new Set(created.slice(0, 2)));
+            for (const outsider of [other, foreign]) {
+              assert.equal((await outsider.call(endpoint)).total, 0);
+            }
+            await owner.call('/programming/projects?search=' + 'x'.repeat(161), 'GET', undefined, 400);
+          } finally {
+            for (const id of created) await owner.call('/programming/projects/' + id, 'DELETE');
           }
         },
       );

@@ -1,11 +1,12 @@
 .learning-filters {
+  --native-select-height: 36px;
   margin: 12px 0;
   min-width: 0;
 }
 .learning-filters > form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 8px;
 }
 .learning-filters label {
   display: flex;
@@ -14,24 +15,22 @@
   min-width: 0;
   font-size: 12px;
 }
-.learning-filters select {
-  min-height: 34px;
-  width: 100%;
-  padding: 4px 8px;
-  border: 1px solid #d9d9d9;
-  border-radius: 6px;
-  background: white;
-  color: inherit;
-  font: inherit;
-}
 .learning-filter-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   grid-column: 1 / -1;
 }
+.learning-filters > form .learning-filter-buttons {
+  flex-wrap: nowrap;
+}
+.learning-filters > form .learning-filter-buttons .ant-btn {
+  flex: 1 1 auto;
+  padding-inline: 6px;
+  font-size: 12px;
+}
 .learning-course-picker {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ui-border-light);
   border-radius: 8px;
   padding: 12px;
   margin: 10px 0;
@@ -55,7 +54,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 8px;
   font-size: 12px;
 }
 .learning-filter-applied .ant-tag {
@@ -65,14 +64,17 @@
   margin: 0;
 }
 .learning-filter-hint {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 12px;
   line-height: 1.7;
   overflow-wrap: anywhere;
-  margin: 10px 0;
+  margin: 6px 0;
 }
-@media (max-width: 550px) {
+@media (max-width: 360px) {
   .learning-filters > form {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .learning-filters > form .learning-filter-buttons {
+    flex-wrap: wrap;
   }
 }

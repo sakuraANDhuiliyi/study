@@ -1,0 +1,720 @@
+{
+  "iteration": 23,
+  "feature": "Reproducible private Judge0 deployment with version queue health and isolated gateway",
+  "date": "2026-10-12",
+  "sourceParent": "5e46294e178f2d3ae969c82b77803c95d7f145ed",
+  "status": "awaiting_target_vm_validation",
+  "sourceFingerprint": {
+    "sha256": "e34cb397de19834ba7fd8987869e27a1bd6ec698cdb33f94f8f610950a376bb5",
+    "files": 687,
+    "stable": true
+  },
+  "targeted": {
+    "tests": 23,
+    "passed": 23,
+    "failed": 0,
+    "skipped": 0
+  },
+  "composeModel": {
+    "checks": [
+      {
+        "version": "2.39.3",
+        "exitCode": 0,
+        "passed": true
+      },
+      {
+        "version": "5.6.0",
+        "exitCode": 0,
+        "passed": true
+      }
+    ]
+  },
+  "local": {
+    "version": 1,
+    "profile": "full",
+    "requestedReferenceLanguages": ["python", "javascript", "cpp", "java"],
+    "fullReferenceCoverage": true,
+    "startedAt": "2026-10-12T13:38:00.785Z",
+    "finishedAt": "2026-10-12T13:50:35.225Z",
+    "passed": true,
+    "apiPort": 3002,
+    "previewPort": 3003,
+    "fullPassed": true,
+    "testCounts": {
+      "total": 1302,
+      "passed": 1302,
+      "failedOrIncomplete": 0,
+      "skipped": 0
+    }
+  },
+  "stages": [
+    {
+      "id": "generate",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "migrate",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "seed",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "typecheck",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "lint",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "unit",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 522,
+        "pass": 522,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "build",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "audit",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      }
+    },
+    {
+      "id": "integration:android-protocol",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "trusted-references",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "programsPassed": 176,
+        "casesPassed": 1280,
+        "languages": ["python", "javascript", "cpp", "java"],
+        "failures": 0
+      }
+    },
+    {
+      "id": "creative-expression-browser",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "checksPassed": 10,
+        "expressionsPassed": 32,
+        "externalRequests": 0,
+        "pageErrors": 0
+      }
+    },
+    {
+      "id": "servers",
+      "status": "passed",
+      "exitCode": 0
+    },
+    {
+      "id": "e2e",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:academic-goals.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 9,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:academic-records-export.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:academics-admission.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:academics.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:accounts.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 9,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:admin-audit.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 16,
+        "pass": 16,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:admin-jobs.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:ai-authoring.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 13,
+        "pass": 13,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:ai-study.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 13,
+        "pass": 13,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:algorithm-forum.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 13,
+        "pass": 13,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:algorithm-history-filters.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:algorithm-training-plans.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 9,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:algorithms.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:analytics.security.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:assessment-composition.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:assessment.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:assessment.security.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:auth-fixes.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:auth.security.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:communication.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:communication.security.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:confusion-matrix.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:creative.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 17,
+        "pass": 17,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:digital-logic.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:exam-insights.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:learning-action-filters.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:learning-actions.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:learning-overview.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 17,
+        "pass": 17,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:minimum-spanning-tree.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:notes.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:planner.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:population-genetics.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 9,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:programming.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 18,
+        "pass": 18,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:simpson-paradox.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:upload-security.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "integration:worker-policy.integration.ts",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "id": "clean-start",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {}
+    },
+    {
+      "id": "performance",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "requests": 100,
+        "errors": 0,
+        "concurrency": 10,
+        "latencyMs": {
+          "p50": 8,
+          "p95": 16,
+          "max": 19
+        }
+      }
+    },
+    {
+      "id": "browser",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": {
+        "total": 397,
+        "passed": 397,
+        "skipped": 0,
+        "failedOrIncomplete": []
+      }
+    }
+  ],
+  "changes": [
+    "Compose v2.20+ and v5 accepted; non-Linux, wrong architecture, cgroup v2 and remote Docker remain rejected.",
+    "Private configuration remains mode 600; Linux root initialization/startup fixes UID through a checked descriptor without rewriting existing credentials.",
+    "Reject symlinks, hard links, FIFOs, dangerous configuration, oversized files and cross-service credential reuse.",
+    "Kernel startup lock retained through Docker child operations; concurrent initialization uses exclusive creation.",
+    "Only nonprivileged read-only gateway publishes loopback 2358; all Nginx temporary paths use bounded tmpfs.",
+    "Fixed local derivative image patches health-check identity and hides credential exports; unexpected upstream source fails the build.",
+    "Worker bootstrap registers the version queue without submitting work; authenticated API and gateway health gate startup success.",
+    "Recognized legacy gateway is switched only after API readiness and restored on new gateway failure.",
+    "Git, app build and allowlisted Judge image build exclude private config and backups."
+  ],
+  "permissionsAndConcurrency": {
+    "tested": [
+      "Real kernel lock contention, lifetime and release",
+      "Two real CLI processes cannot overwrite initialized credentials",
+      "Private file byte preservation and link/FIFO rejection",
+      "Unrelated gateway cannot trigger service mutation",
+      "API failure preserves old proxy; new proxy failure restores old entry",
+      "Ruby HTTP authentication, redirect rejection and bounded responses"
+    ]
+  },
+  "preAcceptanceCorrections": [
+    "Initial structural test did not enable YAML merge-key resolution; corrected to validate the actual Compose inheritance model.",
+    "Stopped the first full run to retain the startup lock in Docker child processes, then repeated the entire default full workflow."
+  ],
+  "targetVm": {
+    "status": "pending",
+    "bundlePublicFiles": 13,
+    "bundleSha256": "dbfdacd8547892303df1ace1dba65fdd3972fc30e3cb10c3140419838d871280",
+    "required": [
+      "Build the new fixed local image",
+      "Run new startup/health/legacy migration on the dedicated Linux VM",
+      "Repeat actual four-language smoke through the existing application tunnel"
+    ],
+    "notEquivalentToPreviousSmoke": true
+  },
+  "limitations": [
+    "No Docker engine is installed on the local macOS ARM host; real Linux image/runtime acceptance remains pending.",
+    "Terminal computer control was denied and existing SSH has no noninteractive authentication; the user must run the prepared VM validation instructions.",
+    "Fixed smoke tests do not certify VM firewall enforcement or adversarial isolation."
+  ],
+  "research": [
+    "https://docs.docker.com/compose/intro/history/",
+    "https://github.com/moby/moby/discussions/53256",
+    "https://github.com/judge0/judge0/blob/v1.13.1/Dockerfile",
+    "https://github.com/judge0/judge0/blob/v1.13.1/app/controllers/health_controller.rb",
+    "https://github.com/resque/resque/blob/v2.0.0/lib/resque/worker.rb"
+  ],
+  "acceptedForPush": false,
+  "remote": {
+    "commit": null,
+    "ciStatus": "not_pushed"
+  }
+}

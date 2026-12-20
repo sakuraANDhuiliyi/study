@@ -965,3 +965,82 @@ test('离开后迟到的笔记保存响应不会清除重新打开后编辑的�
   await page.getByRole('tab', { name: '笔记', exact: true }).click();
   await expect(page.getByLabel('我的解题笔记')).toHaveValue('new unsynced note must survive');
 });
+
+test('手机题库可带原筛选直达题目列表，五项筛选完整可读', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.route('**/api/algorithms/training-plans', (route) =>
+    route.fulfill({ json: { items: [], catalog: [problem], limits: { maxPlans: 20, maxProblems: 50 } } }),
+  );
+  await page.goto('/algorithms?difficulty=easy');
+  const training = page.getByRole('region', { name: '我的训练计划' });
+  const empty = training.getByText('暂无进行中的计划，可以新建或恢复归档计划。');
+  await expect(empty).toBeVisible();
+  const card = (await training.boundingBox())!;
+  const message = (await empty.boundingBox())!;
+  expect(card.y + card.height - message.y - message.height).toBeGreaterThanOrEqual(20);
+  const jump = page.getByRole('link', { name: '直达题目列表' });
+  await expect(jump).toBeInViewport({ ratio: 1 });
+  await jump.click();
+  await expect(page).toHaveURL(/difficulty=easy#algorithm-library$/);
+  const library = page.getByRole('region', { name: '题目列表' });
+  await expect(library.getByRole('heading', { name: '题目列表' })).toBeInViewport({ ratio: 1 });
+  const selects = library.getByRole('combobox');
+  await expect(selects).toHaveCount(5);
+  const cells = await library.locator('.ant-select-selector').evaluateAll((elements) =>
+    elements.map((element) => {
+      const label = element.querySelector<HTMLElement>(
+        '.ant-select-selection-item,.ant-select-selection-placeholder',
+      )!;
+      const { x, y } = element.getBoundingClientRect();
+      return { x, y, clipped: label.scrollWidth > label.clientWidth };
+    }),
+  );
+  expect(cells.every((cell) => !cell.clipped)).toBe(true);
+  expect(cells[0].y).toBe(cells[1].y);
+  expect(cells[0].x).toBe(cells[2].x);
+  expect(cells[2].y).toBeGreaterThan(cells[0].y);
+  await library.getByRole('combobox', { name: '收藏筛选' }).click();
+  await page.getByTitle('我的收藏', { exact: true }).click();
+  await expect(page).toHaveURL(/favorite=true/);
+  await expect(library.getByTitle('我的收藏', { exact: true })).toBeVisible();
+});
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`${viewport.width}px 算法工作区可直接访问全部六个面板与评测操作`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const fixture = await setup(page);
+    await page.goto('/algorithms/two-sum');
+    const reader = page.locator('.algo-reading');
+    const tabs = reader.getByRole('tab');
+    await expect(tabs).toHaveCount(6);
+    for (const title of ['题目描述', '题解', '笔记', '讨论', '提交记录', 'AI 解析']) {
+      await expect(reader.getByRole('tab', { name: title, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    const coding = page.locator('.algo-editor-panel');
+    const run = coding.getByRole('button', { name: '运行代码', exact: true });
+    const submit = coding.getByRole('button', { name: '提交评测', exact: true });
+    await expect(submit).toBeEnabled();
+    if (viewport.width > 960) {
+      await expect(run).toBeInViewport({ ratio: 1 });
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      expect((await coding.boundingBox())!.x).toBeGreaterThan((await reader.boundingBox())!.x);
+    } else {
+      const readingBounds = (await reader.boundingBox())!;
+      expect((await coding.boundingBox())!.y).toBeGreaterThanOrEqual(readingBounds.y + readingBounds.height);
+    }
+    const history = reader.getByRole('tab', { name: '提交记录', exact: true });
+    await history.click();
+    await expect(reader.getByRole('tabpanel', { name: '提交记录' })).toBeVisible();
+    await reader.getByRole('tab', { name: 'AI 解析', exact: true }).click();
+    await expect(reader.getByRole('tabpanel', { name: 'AI 解析' })).toBeVisible();
+    await run.click();
+    await expect.poll(() => fixture.submissions[0]?.mode).toBe('run');
+    await submit.click();
+    await expect.poll(() => fixture.submissions[0]?.mode).toBe('submit');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  });
+}

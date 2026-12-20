@@ -1,24 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Input, Spin, Table, Tag } from 'antd';
+import { Alert, Button, Input, Spin, Tag } from 'antd';
 import { ApiError, getCsrf, queryString, type User } from '../../api';
 import { useAuth } from '../../auth';
+import { NativeSelect } from '../NativeSelect';
 import './jobs.css';
 import { SchedulerStatusPanel } from './SchedulerStatusPanel';
+import {
+  JobsTable,
+  jobStatusOptions as options,
+  jobTimestamp as timestamp,
+  type JobRecord,
+} from './JobsTable';
 
 type JobStatus = 'ALL' | 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 type JobFilters = { action: string; status: JobStatus };
-type JobRecord = {
-  id: string;
-  organizationId: string;
-  organizationName: string;
-  kind: string;
-  status: string;
-  attempts: number;
-  runAt: string;
-  lastError: string | null;
-  createdAt: string;
-};
 type JobsResponse = {
   schedulerStatus?: unknown;
   items: JobRecord[];
@@ -38,13 +34,6 @@ type JobsResponse = {
   // Existing independent platform-only runs are not BackgroundJob rows or facets.
   examDeadlineRuns: unknown[];
 };
-const options: { value: JobStatus; label: string }[] = [
-  { value: 'ALL', label: '全部状态' },
-  { value: 'PENDING', label: '待处理' },
-  { value: 'RUNNING', label: '运行中' },
-  { value: 'SUCCEEDED', label: '已完成' },
-  { value: 'FAILED', label: '失败' },
-];
 const countLabels = {
   all: '全部',
   pending: '待处理',
@@ -67,20 +56,6 @@ const authorizationOf = (user?: User) =>
 const rejectedSnapshots = new WeakMap<JobsResponse, ApiError>();
 const rejected = (failure: unknown): failure is ApiError =>
   failure instanceof ApiError && failure.status >= 400 && failure.status < 500;
-const timestamp = (value: string) =>
-  Number.isFinite(Date.parse(value))
-    ? new Intl.DateTimeFormat('zh-CN', {
-        timeZone: 'Asia/Shanghai',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-      }).format(new Date(value))
-    : '—';
-
 export function JobsPanel() {
   const { user } = useAuth();
   if (!user?.permissions.includes('audit.read'))
@@ -252,7 +227,7 @@ function JobsPanelContent({
         </label>
         <label>
           <span>任务状态</span>
-          <select
+          <NativeSelect
             aria-label="任务状态"
             value={draft.status}
             onChange={(event) => setDraft((value) => ({ ...value, status: event.target.value as JobStatus }))}
@@ -262,7 +237,7 @@ function JobsPanelContent({
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <div className="jobs-filter-actions">
           <Button type="primary" htmlType="submit">
@@ -282,25 +257,25 @@ function JobsPanelContent({
             刷新后台任务
           </Button>
         </div>
-        <p className="jobs-hint">
-          关键词只匹配任务类型，不区分大小写，百分号、下划线和反斜杠按字面匹配。空白属于关键词，不检索任务正文。筛选编辑后点击应用。
-        </p>
+        <p className="jobs-hint">仅匹配任务类型，忽略大小写；空白、百分号、下划线和反斜杠按字面匹配。</p>
       </form>
       {filterError && <Alert type="error" showIcon message="任务筛选未应用" description={filterError} />}
-      <div className="jobs-applied" aria-label="已应用的任务筛选">
-        <strong>已应用：</strong>
-        <Tag>任务类型：{filters.action || '全部类型'}</Tag>
-        <Tag>状态：{options.find((option) => option.value === filters.status)?.label}</Tag>
-      </div>
-      <p role="status" aria-label="任务查询范围" className="jobs-scope">
-        {platform
-          ? '所有机构：包含停用机构的历史任务，排除个人空间。'
-          : '当前机构：仅查看当前机构的后台任务。'}
-      </p>
-      {(query.isLoading || (blocked && query.isFetching)) && (
-        <p role="status" aria-label="后台任务加载状态">
-          <Spin size="small" /> 正在加载后台任务…
+      <div className="jobs-filter-summary">
+        <div className="jobs-applied" aria-label="已应用的任务筛选">
+          <strong>已应用：</strong>
+          <Tag>任务类型：{filters.action || '全部类型'}</Tag>
+          <Tag>状态：{options.find((option) => option.value === filters.status)?.label}</Tag>
+        </div>
+        <p role="status" aria-label="任务查询范围" className="jobs-scope">
+          {platform
+            ? '所有机构：包含停用机构的历史任务，排除个人空间。'
+            : '当前机构：仅查看当前机构的后台任务。'}
         </p>
+      </div>
+      {(query.isLoading || (blocked && query.isFetching)) && (
+        <div role="status" aria-label="后台任务加载状态">
+          <Spin size="small" /> 正在加载后台任务…
+        </div>
       )}
       {error && (
         <Alert
@@ -327,7 +302,7 @@ function JobsPanelContent({
         <>
           {platform && <SchedulerStatusPanel value={data.schedulerStatus} />}
           <div role="status" aria-label="任务状态概览" className="jobs-overview">
-            <p>状态概览按已应用的类型关键词和上述机构范围统计全部状态，不受列表状态或分页影响。</p>
+            <p>按已应用的类型与机构统计全部状态，包含所有分页。</p>
             <dl className="jobs-counts">
               {(Object.keys(countLabels) as (keyof typeof countLabels)[]).map((key) => (
                 <div key={key}>
@@ -337,66 +312,13 @@ function JobsPanelContent({
               ))}
             </dl>
             <p className="jobs-hint">
-              截至服务器北京时间 {timestamp(data.serverTime)}
-              。待处理任务可能带有最近错误；失败状态表示该任务的当前状态。
+              截至服务器北京时间 {timestamp(data.serverTime)}· 最近错误可来自上一次尝试。
             </p>
           </div>
           <p role="status" aria-label="任务匹配数量">
             当前列表共 {data.total} 项后台任务；第 {data.page} 页。考试截止处理运行记录不计入任务概览。
           </p>
-          <div className="jobs-table-region" role="region" aria-label="后台任务列表" tabIndex={0}>
-            <Table<JobRecord>
-              rowKey="id"
-              dataSource={data.items}
-              onRow={(record) =>
-                ({ 'data-testid': 'jobs-row-' + record.id }) as React.HTMLAttributes<HTMLTableRowElement>
-              }
-              scroll={{ x: 1100 }}
-              locale={{ emptyText: '没有符合筛选的后台任务' }}
-              columns={[
-                {
-                  title: '所属机构',
-                  width: 210,
-                  render: (_, record) => (
-                    <div className="jobs-text">
-                      <strong>{record.organizationName}</strong>
-                      <small>{record.organizationId}</small>
-                    </div>
-                  ),
-                },
-                {
-                  title: '任务类型',
-                  dataIndex: 'kind',
-                  width: 220,
-                  render: (value) => <span className="jobs-text">{value}</span>,
-                },
-                {
-                  title: '状态',
-                  dataIndex: 'status',
-                  width: 110,
-                  render: (value) => (
-                    <Tag>{options.find((option) => option.value === value)?.label ?? value}</Tag>
-                  ),
-                },
-                { title: '尝试次数', dataIndex: 'attempts', width: 100 },
-                { title: '计划运行时间（北京时间）', dataIndex: 'runAt', width: 190, render: timestamp },
-                { title: '创建时间（北京时间）', dataIndex: 'createdAt', width: 190, render: timestamp },
-                {
-                  title: '最近错误',
-                  dataIndex: 'lastError',
-                  width: 260,
-                  render: (value) => <span className="jobs-text">{value || '—'}</span>,
-                },
-              ]}
-              pagination={{
-                current: page,
-                pageSize: 20,
-                total: data.total,
-                onChange: setPage,
-                showSizeChanger: false,
-              }}
-            />
-          </div>
+          <JobsTable records={data.items} total={data.total} page={page} onPage={setPage} />
         </>
       )}
     </section>

@@ -1,67 +1,165 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Alert, App, Avatar, Button, Form, Input, Progress, Space, Table, Tag, Tabs } from 'antd';
-import { Download, ShieldCheck } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Alert, App, Avatar, Button, Form, Input, Progress, Result, Space, Table, Tag, Tabs } from 'antd';
+import { groupPermissions } from '../components/account/guidance';
+import '../components/account/account.css';
+import { ShieldCheck } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth';
 import { RemoteSelect } from '../components/RemoteSelect';
+import { KnowledgeDetails } from '../components/analytics/KnowledgeDetails';
+import { ScoreTrend, KnowledgeBars } from '../components/analytics/PerformanceCharts';
+import { ReportDownload } from '../components/analytics/ReportDownload';
+import { WeeklyReport } from '../components/analytics/WeeklyReport';
+import { canReadWeeklyReport } from '../components/analytics/weekly-report';
+import { StaffPerformanceComparison, StaffScoreDistribution } from '../components/analytics/StaffPerformance';
+import '../components/analytics/analytics.css';
 import { isTeacher, isAdmin, label, queryString, send, useAction, useData } from '../api';
-import { Chart, chartTheme, EmptyState, Metrics, PageTitle, Panel, QueryState } from '../components/shared';
+import { EmptyState, Metrics, PageTitle, Panel, QueryState } from '../components/shared';
 export function Analytics() {
   const { user } = useAuth();
-  const [courseId, setCourseId] = useState<string>();
-  const [classId, setClassId] = useState<string>();
-  const [termId, setTermId] = useState<string>();
-  const query = useData(`/analytics?${queryString({ courseId, classId, termId })}`);
-  const d = query.data;
-  const teacher = isTeacher(user);
+  const [search, setSearch] = useSearchParams();
+  if (!user) return null;
+  const personal = user.accountMode === 'PERSONAL';
+  const weekly = canReadWeeklyReport(user);
+  if (personal && !weekly) return <Result status="403" title="当前身份没有学习周报权限" />;
+  const scope = [user.organizationId, user.id, user.role, user.accountMode].join(':');
+  const selected = search.get('view') === 'weekly' ? 'weekly' : 'overview';
   return (
     <>
       <PageTitle
         eyebrow="LEARNING INSIGHTS"
-        title={teacher ? '教学分析' : '我的学习分析'}
-        description="让数据回归学习本身，找到进步的方向。"
-        extra={
-          <Space wrap>
-            {user?.permissions.includes('data.export') && (
-              <Button
-                href={`/api/analytics/export?${queryString({ courseId, classId, termId })}`}
-                icon={<Download size={15} />}
-              >
-                导出报表
-              </Button>
-            )}
-            <RemoteSelect
-              endpoint="/courses"
-              labelField="title"
-              value={courseId}
-              onChange={setCourseId}
-              placeholder="全部课程"
-              style={{ width: 220 }}
-            />
-          </Space>
+        title={personal ? '学习周报' : isTeacher(user) ? '教学分析' : '我的学习分析'}
+        description={
+          personal ? '按北京时间回顾每周的学习投入与进展。' : '让数据回归学习本身，找到进步的方向。'
         }
       />
-      <div className="filter-bar">
-        {isAdmin(user) && (
+      {personal ? (
+        <WeeklyReport key={scope} />
+      ) : weekly ? (
+        <Tabs
+          key={scope}
+          aria-label="学习分析视图"
+          activeKey={selected}
+          onChange={(key) => {
+            const params = new URLSearchParams(search);
+            if (key === 'weekly') params.set('view', key);
+            else {
+              params.delete('view');
+              params.delete('weekOffset');
+            }
+            setSearch(params);
+          }}
+          items={[
+            { key: 'overview', label: '学习分析', children: <HistoricalAnalytics /> },
+            { key: 'weekly', label: '学习周报', children: <WeeklyReport /> },
+          ]}
+        />
+      ) : (
+        <HistoricalAnalytics key={scope} />
+      )}
+    </>
+  );
+}
+
+function HistoricalAnalytics() {
+  const { user } = useAuth();
+  const [courseId, setCourseId] = useState<string>();
+  const [classId, setClassId] = useState<string>();
+  const [termId, setTermId] = useState<string>();
+  const filters = queryString({ courseId, classId, termId });
+  const query = useData(`/analytics?${filters}`);
+  const canExport =
+    user?.role === 'STUDENT'
+      ? user.permissions.includes('learning.use') && user.permissions.includes('course.read')
+      : user?.permissions.includes('data.export') &&
+        (!isAdmin(user) || user.permissions.includes('analysis.sensitive'));
+  const missingGrants = [
+    !user?.permissions.includes('data.export') && '数据导出',
+    isAdmin(user) && !user?.permissions.includes('analysis.sensitive') && '教学成绩明细',
+  ]
+    .filter(Boolean)
+    .join('、');
+  const d = query.data;
+  const teacher = isTeacher(user);
+  const canSeeComparisons =
+    teacher &&
+    user?.permissions.includes('analysis.read') &&
+    (!isAdmin(user) || user.permissions.includes('analysis.sensitive'));
+  return (
+    <>
+      <div
+        className={`filter-bar analytics-toolbar${teacher ? ' analytics-staff-toolbar' : ''}`}
+        role="group"
+        aria-label="学习分析筛选与导出"
+      >
+        <div className="analytics-filter">
+          <label className="analytics-visually-hidden" htmlFor="analytics-course">
+            课程筛选
+          </label>
           <RemoteSelect
-            endpoint="/admin/classes"
-            value={classId}
-            onChange={setClassId}
-            placeholder="全部授权班级"
-            style={{ width: 220 }}
+            id="analytics-course"
+            endpoint="/courses"
+            labelField="title"
+            value={courseId}
+            onChange={setCourseId}
+            placeholder="全部课程"
           />
-        )}
+        </div>
         {isAdmin(user) && (
-          <RemoteSelect
-            endpoint="/admin/terms"
-            value={termId}
-            onChange={setTermId}
-            placeholder="全部学期"
-            style={{ width: 220 }}
-          />
+          <>
+            <div className="analytics-filter">
+              <label className="analytics-visually-hidden" htmlFor="analytics-class">
+                班级筛选
+              </label>
+              <RemoteSelect
+                id="analytics-class"
+                endpoint="/admin/classes"
+                value={classId}
+                onChange={setClassId}
+                placeholder="全部授权班级"
+              />
+            </div>
+            <div className="analytics-filter">
+              <label className="analytics-visually-hidden" htmlFor="analytics-term">
+                学期筛选
+              </label>
+              <RemoteSelect
+                id="analytics-term"
+                endpoint="/admin/terms"
+                value={termId}
+                onChange={setTermId}
+                placeholder="全部学期"
+              />
+            </div>
+          </>
         )}
-        <span className="filter-count">当前授权范围 · 全部历史</span>
+        <div className="analytics-toolbar-actions">
+          <span className="filter-count">当前授权范围 · 全部历史</span>
+          {canExport && !query.isFetching && query.isSuccess && !d?.hasExportData && (
+            <span className="analytics-empty-export">当前筛选暂无可导出数据</span>
+          )}
+          {teacher && !canExport && (
+            <span className="analytics-empty-export" id="analysis-export-grants">
+              需限时授权：{missingGrants}
+            </span>
+          )}
+          {(canExport || teacher) && (
+            <ReportDownload
+              key={JSON.stringify([
+                user?.id,
+                user?.role,
+                user?.organizationId,
+                canExport,
+                filters,
+                query.isError,
+              ])}
+              filters={filters}
+              describedBy={teacher && !canExport ? 'analysis-export-grants' : undefined}
+              disabled={!canExport || query.isFetching || !query.isSuccess || !d?.hasExportData}
+            />
+          )}
+        </div>
       </div>
       <QueryState query={query}>
         {d && (
@@ -83,12 +181,15 @@ export function Analytics() {
                     },
                     {
                       label: '作业提交率',
-                      value: `${d.taskSummary.submissionRate}%`,
+                      value:
+                        d.taskSummary.submissionRate === null
+                          ? '数据不足'
+                          : `${d.taskSummary.submissionRate}%`,
                       detail: '有效已提交 / 应提交',
                     },
                     {
                       label: '作业迟交率',
-                      value: `${d.taskSummary.lateRate}%`,
+                      value: d.taskSummary.lateRate === null ? '数据不足' : `${d.taskSummary.lateRate}%`,
                       detail: `迟交 ${d.taskSummary.late} 份 / 有效已提交`,
                     },
                   ]}
@@ -96,77 +197,49 @@ export function Analytics() {
                 <Alert style={{ marginBottom: 23 }} type="info" showIcon message={d.taskSummary.rule} />
               </>
             )}
-            <div className="chart-grid">
+            <div className="chart-grid analytics-chart-grid">
               <Panel
                 title="已发布成绩趋势"
                 description="不同总分的成绩统一换算为百分制，仅包含已发布有效成绩"
               >
                 {d.scoreTrend?.length ? (
-                  <Chart
-                    option={{
-                      ...chartTheme,
-                      xAxis: {
-                        ...chartTheme.xAxis,
-                        type: 'category',
-                        data: d.scoreTrend.map((x: any) => x.name),
-                        axisLabel: { rotate: 15, fontSize: 12, color: '#626976' },
-                      },
-                      yAxis: { ...chartTheme.yAxis, type: 'value', min: 0, max: 100, name: '分' },
-                      series: [
-                        {
-                          name: '百分制成绩',
-                          type: 'line',
-                          data: d.scoreTrend.map((x: any) => x.score),
-                          smooth: true,
-                          symbolSize: 7,
-                          lineStyle: { width: 3 },
-                          areaStyle: { color: '#206bc414' },
-                        },
-                      ],
-                    }}
-                  />
+                  <ScoreTrend grades={d.scoreTrend} />
                 ) : (
-                  <EmptyState description="成绩发布后，这里将展示你的成长曲线" />
+                  <EmptyState
+                    description={
+                      teacher ? '成绩发布后，这里将展示成绩趋势' : '成绩发布后，这里将展示你的成长曲线'
+                    }
+                  />
                 )}
               </Panel>
-              <Panel title="知识点表现" description="正确作答次数 ÷ 已作答次数，保留样本量供参考">
+              <Panel
+                title="知识点表现"
+                description={
+                  d.knowledgePoints?.length > 8
+                    ? '显示前 8 项，完整样本见知识点统计明细'
+                    : '正确作答次数 ÷ 已作答次数，保留样本量供参考'
+                }
+              >
                 {d.knowledgePoints?.length ? (
-                  <Chart
-                    option={{
-                      ...chartTheme,
-                      grid: { left: 90, right: 25, top: 15, bottom: 28 },
-                      xAxis: { ...chartTheme.yAxis, type: 'value', max: 100, name: '%' },
-                      yAxis: {
-                        ...chartTheme.xAxis,
-                        type: 'category',
-                        data: d.knowledgePoints.slice(0, 8).map((x: any) => x.name),
-                        axisLabel: { fontSize: 12, color: '#626976' },
-                      },
-                      series: [
-                        {
-                          name: '正确率',
-                          type: 'bar',
-                          barWidth: 12,
-                          data: d.knowledgePoints.slice(0, 8).map((x: any) => ({
-                            value: x.accuracy,
-                            itemStyle: { borderRadius: [0, 4, 4, 0] },
-                          })),
-                        },
-                      ],
-                    }}
-                  />
+                  <KnowledgeBars points={d.knowledgePoints.slice(0, 8)} />
                 ) : (
                   <EmptyState description="数据不足，完成练习后生成知识点统计" />
                 )}
               </Panel>
             </div>
+            {canSeeComparisons && Array.isArray(d.courseComparison) && (
+              <>
+                <StaffScoreDistribution bands={d.scoreBands} />
+                <StaffPerformanceComparison courses={d.courseComparison} classes={d.classComparison} />
+              </>
+            )}
             <div className="chart-grid">
               <Panel title="课程完成情况" description="已完成开放课时 ÷ 当前有效成员应完成的开放课时">
                 {d.courseProgress?.length ? (
                   <div className="stack">
                     {d.courseProgress.map((c: any) => (
                       <div key={c.name}>
-                        <div className="list-title-line" style={{ fontSize: 14, color: '#626976' }}>
+                        <div className="list-title-line" style={{ fontSize: 14, color: 'var(--ui-muted)' }}>
                           <span>{c.name}</span>
                           <span>
                             {c.completed} / {c.total} 课时
@@ -189,7 +262,7 @@ export function Analytics() {
                       .map((k: any) => (
                         <div key={k.name}>
                           <Tag color="gold">建议巩固</Tag>
-                          <strong style={{ fontSize: 14, color: '#182433' }}>{k.name}</strong>
+                          <strong style={{ fontSize: 14, color: 'var(--ui-text)' }}>{k.name}</strong>
                           <p className="form-hint" style={{ marginTop: 8, marginBottom: 0 }}>
                             共作答 {k.total} 次，正确 {k.correct}{' '}
                             次。建议回顾相关课时，再通过错题练习检验理解。
@@ -203,7 +276,11 @@ export function Analytics() {
               </Panel>
             </div>
             {teacher && (
-              <Panel title="学生学习明细" description="表格与图表使用相同的授权范围和统计口径">
+              <Panel
+                className="analytics-staff-detail"
+                title="学生学习明细"
+                description="表格与图表使用相同的授权范围和统计口径"
+              >
                 <Table
                   rowKey="id"
                   dataSource={d.students || []}
@@ -217,82 +294,28 @@ export function Analytics() {
                       render: (v: number) => <Progress percent={v} size="small" style={{ width: 170 }} />,
                     },
                   ]}
-                  pagination={{ pageSize: 10 }}
+                  pagination={{ pageSize: 10, hideOnSinglePage: true }}
                 />
               </Panel>
             )}
             {teacher && (
               <>
-                <div className="chart-grid">
-                  <Panel
-                    title="成绩分布"
-                    description="已发布有效成绩换算为百分制，每人每项任务取最后有效成绩"
-                  >
-                    {d.distribution?.some((x: any) => x.count > 0) ? (
-                      <Chart
-                        option={{
-                          ...chartTheme,
-                          xAxis: {
-                            ...chartTheme.xAxis,
-                            type: 'category',
-                            data: d.distribution.map((x: any) => x.name),
-                          },
-                          yAxis: { ...chartTheme.yAxis, type: 'value', name: '份', minInterval: 1 },
-                          series: [
-                            {
-                              name: '有效成绩数',
-                              type: 'bar',
-                              barMaxWidth: 42,
-                              data: d.distribution.map((x: any) => x.count),
-                              itemStyle: { borderRadius: [5, 5, 0, 0] },
-                            },
-                          ],
-                        }}
-                      />
-                    ) : (
-                      <EmptyState description="暂无已发布成绩" />
-                    )}
-                  </Panel>
-                  <Panel title="需要关注的学生" description="依据持续未完成任务等明确规则识别，帮助及时跟进">
-                    {d.suggestions?.length ? (
-                      d.suggestions.map((s: any) => (
-                        <div key={s.userId + s.reason} className="reply-item">
-                          <strong style={{ fontSize: 14, color: '#182433' }}>{s.name}</strong>
-                          <p style={{ marginTop: 8 }}>{s.reason}</p>
-                        </div>
-                      ))
-                    ) : (
-                      <EmptyState description="当前没有规则命中的关注事项" />
-                    )}
-                  </Panel>
-                </div>
-                <Panel
-                  title="班级对比"
-                  description="课程完成率按应完成课时统计；平均成绩仅使用已发布百分制成绩"
-                  className="rules-panel"
-                >
-                  <Table
-                    rowKey="id"
-                    dataSource={d.classComparison || []}
-                    columns={[
-                      { title: '班级', dataIndex: 'name' },
-                      { title: '有效学生', dataIndex: 'studentCount' },
-                      { title: '课时进度', render: (_, r: any) => `${r.completed} / ${r.total}` },
-                      { title: '完成率', dataIndex: 'percent', render: (v: number) => `${v}%` },
-                      {
-                        title: '平均成绩',
-                        dataIndex: 'averageScore',
-                        render: (v: number | null) => (v === null ? '数据不足' : `${v} 分`),
-                      },
-                      { title: '成绩样本', dataIndex: 'scoreCount' },
-                    ]}
-                    pagination={{ pageSize: 8 }}
-                  />
+                <Panel title="需要关注的学生" description="依据持续未完成任务等明确规则识别，帮助及时跟进">
+                  {d.suggestions?.length ? (
+                    d.suggestions.map((s: any) => (
+                      <div key={s.userId + s.reason} className="reply-item">
+                        <strong style={{ fontSize: 14, color: 'var(--ui-text)' }}>{s.name}</strong>
+                        <p style={{ marginTop: 8 }}>{s.reason}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <EmptyState description="当前没有规则命中的关注事项" />
+                  )}
                 </Panel>
                 <Panel
                   title="题目作答分析"
                   description="正确次数 / 已作答客观题次数，主观题不计自动正确率"
-                  className="rules-panel"
+                  className="rules-panel analytics-staff-detail"
                 >
                   <Table
                     rowKey="id"
@@ -303,7 +326,7 @@ export function Analytics() {
                       { title: '客观作答次数', dataIndex: 'total' },
                       { title: '正确率', dataIndex: 'accuracy', render: (v: number) => `${v}%` },
                     ]}
-                    pagination={{ pageSize: 8 }}
+                    pagination={{ pageSize: 8, hideOnSinglePage: true }}
                   />
                 </Panel>
               </>
@@ -313,21 +336,7 @@ export function Analytics() {
               description="样本量少于 3 次时标为数据不足，不生成掌握度建议"
               className="rules-panel"
             >
-              <Table
-                rowKey="name"
-                dataSource={d.knowledgePoints || []}
-                columns={[
-                  { title: '知识点', dataIndex: 'name' },
-                  { title: '完全答对', dataIndex: 'correct' },
-                  { title: '已作答客观题', dataIndex: 'total' },
-                  { title: '正确率', dataIndex: 'accuracy', render: (v: number) => `${v}%` },
-                  {
-                    title: '建议',
-                    render: (_, r: any) => (r.total < 3 ? '数据不足' : r.recommendation || '保持间隔复习'),
-                  },
-                ]}
-                pagination={{ pageSize: 8 }}
-              />
+              <KnowledgeDetails key={filters} points={d.knowledgePoints || []} />
             </Panel>
             <Panel title="统计口径" className="rules-panel">
               <ul className="rule-list">
@@ -386,7 +395,10 @@ export function Profile() {
       <PageTitle eyebrow="MY ACCOUNT" title="个人中心" description="管理你的基本资料、工作身份与账号安全。" />
       <div className="profile-layout">
         <Panel className="profile-card">
-          <Avatar size={80} style={{ background: '#e9f2fc', color: '#206bc4', fontSize: 30 }}>
+          <Avatar
+            size={80}
+            style={{ background: 'var(--ui-primary-soft)', color: 'var(--ui-primary)', fontSize: 30 }}
+          >
             {user?.name.slice(0, 1)}
           </Avatar>
           <h2>{user?.name}</h2>
@@ -578,13 +590,24 @@ export function Profile() {
                     <p className="form-hint">
                       以下为当前角色获授的功能权限。具体课程、班级与个人数据由服务端进一步校验。
                     </p>
-                    <div className="permission-grid">
-                      {user?.permissions.map((p) => (
-                        <div className="permission-item" key={p}>
-                          <ShieldCheck size={14} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-                          {p}
-                        </div>
+                    <div className="account-permission-groups">
+                      {groupPermissions(user?.permissions ?? [], user?.permissionNames).map((group) => (
+                        <section className="account-permission-group" key={group.title}>
+                          <h3>{group.title}</h3>
+                          <ul>
+                            {group.permissions.map(({ key, name }) => (
+                              <li key={key}>
+                                <ShieldCheck size={16} aria-hidden="true" />
+                                <span>
+                                  <strong>{name}</strong>
+                                  <code>{key}</code>
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
                       ))}
+                      {user?.permissions.length === 0 && <EmptyState description="当前角色暂无功能权限" />}
                     </div>
                   </>
                 ),

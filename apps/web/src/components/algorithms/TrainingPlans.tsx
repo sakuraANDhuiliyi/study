@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Input, Modal, Popconfirm, Progress, Select, Space, Tag } from 'antd';
 import { ArrowDown, ArrowUp, CheckCircle2, Plus, Route, Trash2 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, send, useData } from '../../api';
 import type { User } from '../../api';
@@ -47,6 +47,7 @@ export function TrainingPlans() {
 }
 
 function TrainingPlansContent() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const client = useQueryClient();
   const owner = [user?.organizationId, user?.id, user?.role].join(':');
@@ -261,11 +262,15 @@ function TrainingPlansContent() {
                 <div className="training-plan-actions">
                   {!plan.archived &&
                     (plan.nextProblemId ? (
-                      <Link to={problemLink(plan.nextProblemId, plan.id)}>
-                        <Button type="primary" size="small">
-                          继续训练
-                        </Button>
-                      </Link>
+                      <Button
+                        type="primary"
+                        size="small"
+                        onClick={() =>
+                          plan.nextProblemId && navigate(problemLink(plan.nextProblemId, plan.id))
+                        }
+                      >
+                        继续训练
+                      </Button>
                     ) : (
                       <Tag color="green">全部通过</Tag>
                     ))}

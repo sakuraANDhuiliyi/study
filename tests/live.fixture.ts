@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { extraApiStartupMs } from './helpers/api-startup';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
@@ -182,7 +183,7 @@ export async function createLiveFixture() {
       '--schema',
       'prisma',
     ]);
-    const timeout = setTimeout(() => migration.kill('SIGKILL'), 60000);
+    const timeout = setTimeout(() => migration.kill('SIGKILL'), 60000 + extraApiStartupMs);
     const [code] = await once(migration, 'exit');
     clearTimeout(timeout);
     assert.equal(code, 0, 'Fixture migrations failed: ' + safe(logs));
@@ -258,7 +259,7 @@ export async function createLiveFixture() {
     assert.ok(ready, 'Media fixture did not become ready: ' + safe(logs));
     const api = start(process.execPath, ['apps/api/dist/main.js']);
     ready = false;
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 150 + extraApiStartupMs / 100; i++) {
       if (api.exitCode !== null) throw new Error('API fixture exited: ' + safe(logs));
       try {
         if ((await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1000) })).ok) {

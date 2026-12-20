@@ -1,0 +1,57 @@
+.account-permission-groups {
+  display: grid;
+  gap: 18px;
+}
+.account-permission-group h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--ui-text-2);
+}
+.account-permission-group ul,
+.organization-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-permission-group li,
+.organization-shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+}
+.account-permission-group li > svg,
+.organization-shortcuts a > svg {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+}
+.account-permission-group strong,
+.organization-shortcuts strong {
+  display: block;
+  font-size: 14px;
+}
+.account-permission-group code,
+.organization-shortcuts small {
+  color: var(--ui-text-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.organization-shortcuts a {
+  text-decoration: none;
+}
+.organization-shortcuts a:hover,
+.organization-shortcuts a:focus-visible {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+.organization-shortcuts a > svg:last-child {
+  margin-inline-start: auto;
+}

@@ -230,6 +230,25 @@ test('复制先保存当前编辑，用新修订创建独立副本', async ({ pa
   await expect(page.getByText('已保存 · 修订 0', { exact: true })).toBeVisible();
 });
 
+test('项目有未保存编辑时禁止运行，取消返回项目列表会保留编辑', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/programming/original');
+  await edit(page, '<h1>保留这个编辑</h1>');
+  const leave = page.getByRole('button', { name: '项目列表', exact: true });
+  await expect(page.getByRole('button', { name: '在本站运行', exact: true })).toBeDisabled();
+  await expect(page.locator('main a button')).toHaveCount(0);
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await leave.click();
+  await expect(page).toHaveURL(/\/programming\/original$/);
+  await expect(page.getByText('未保存修改', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '项目代码编辑器', exact: true })).toHaveValue(
+    '<h1>保留这个编辑</h1>',
+  );
+  page.once('dialog', (dialog) => dialog.accept());
+  await leave.click();
+  await expect(page).toHaveURL(/\/programming$/);
+});
+
 test('JSON备份先保存当前源码，下载内容可在项目列表检查并重新导入', async ({ page }) => {
   const state = await fixture(page);
   await page.goto('/programming/original');

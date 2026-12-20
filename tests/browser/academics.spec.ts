@@ -190,6 +190,7 @@ async function setup(page: Page, mode: 'personal' | 'guest' | 'admin' | 'organiz
       return json(route, { user: user(), csrfToken: 'fixture-csrf' });
     }
     if (path === '/api/platform') return json(route, { name: '知学' });
+    if (path === '/api/notes') return json(route, { items: [], total: 0, page: 1, pageSize: 12 });
     if (path === '/api/planner/actions') return json(route, emptyLearningActions(new URL(request.url())));
     if (path === '/api/notifications') return json(route, { items: [], total: 0, unreadCount: 0 });
     if (path === '/api/dashboard')

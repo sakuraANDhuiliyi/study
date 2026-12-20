@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Input, Spin, Tag } from 'antd';
 import { ApiError, queryString } from '../../api';
 import { useAuth } from '../../auth';
+import { NativeSelect } from '../NativeSelect';
 import type { LearningActionDomain, LearningFilters } from './action-domain';
 import './learning-filters.css';
 
@@ -82,7 +83,7 @@ export function ActionFilters({
       >
         <label>
           <span>来源</span>
-          <select
+          <NativeSelect
             aria-label="学习行动来源"
             value={draft.type}
             disabled={busy}
@@ -103,12 +104,12 @@ export function ActionFilters({
                   {label}
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </label>
         {canCourse && (
           <label>
             <span>课程范围</span>
-            <select
+            <NativeSelect
               aria-label="学习行动课程"
               value={draft.courseId ?? ''}
               disabled={busy || draft.type === 'personal'}
@@ -130,7 +131,7 @@ export function ActionFilters({
                   {item.title}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
         <div className="learning-filter-buttons">
@@ -182,9 +183,9 @@ export function ActionFilters({
             </Button>
           </form>
           {query.isLoading && (
-            <p role="status" aria-label="课程选项加载状态">
+            <div role="status" aria-label="课程选项加载状态">
               <Spin size="small" /> 正在加载授权课程…
-            </p>
+            </div>
           )}
           {query.error && (
             <Alert
@@ -242,9 +243,7 @@ export function ActionFilters({
                 : '全部课程及个人待办'}
         </Tag>
       </div>
-      <p className="learning-filter-hint">
-        筛选仅影响下方三个时间桶，不改变学习概览全量指标。个人待办未归属课程；选定课程只显示该课程作业和考试。
-      </p>
+      <p className="learning-filter-hint">筛选仅用于行动清单。选择课程后只显示该课程的作业和考试。</p>
     </div>
   );
 }

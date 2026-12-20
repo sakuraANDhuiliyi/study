@@ -338,8 +338,8 @@ test('配置示例与私有部署文件排除规则齐全，Judge0模板固定�
   assert.match(config, /^ENABLE_NETWORK=false$/m);
   assert.match(config, /^MAX_QUEUE_SIZE=32$/m);
   const compose = readFileSync('deploy/judge0/compose.yaml', 'utf8');
-  assert.match(compose, /judge0\/judge0:1\.13\.1/);
-  assert.match(compose, /127\.0\.0\.1:2358:2358/);
+  assert.match(readFileSync('deploy/judge0/Dockerfile', 'utf8'), /FROM judge0\/judge0:1\.13\.1/);
+  assert.match(compose, /127\.0\.0\.1:2358:8080/);
   assert.match(compose, /internal: true/);
   assert.doesNotMatch(compose, /docker\.sock|host:/);
 });
@@ -350,6 +350,7 @@ test('部署初始化只生成隔离凭证文件且拒绝覆盖，命令输出�
     mkdirSync(join(directory, 'scripts'));
     mkdirSync(join(directory, 'deploy/judge0'), { recursive: true });
     copyFileSync('scripts/judge0-selfhost.mjs', join(directory, 'scripts/judge0-selfhost.mjs'));
+    copyFileSync('scripts/judge0-selfhost-lib.mjs', join(directory, 'scripts/judge0-selfhost-lib.mjs'));
     copyFileSync('deploy/judge0/judge0.conf.example', join(directory, 'deploy/judge0/judge0.conf.example'));
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [join(directory, 'scripts/judge0-selfhost.mjs'), ...args], {

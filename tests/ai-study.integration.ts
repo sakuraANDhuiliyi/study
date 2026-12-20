@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { apiStartupPolls, extraApiStartupMs } from './helpers/api-startup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -15,8 +16,8 @@ const fakeSecret = 'FAKE_LOCAL_ONLY_DO_NOT_LOG';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test(
-  'AI study real HTTP with isolated DeepSeek and Tavily providers: ownership, fixed snapshots, leases and quotas',
-  { timeout: 90000 },
+  'AI study real HTTP with isolated DeepSeek analysis and search: ownership, fixed snapshots, leases and quotas',
+  { timeout: 90000 + extraApiStartupMs },
   async (t) => {
     assert.notEqual(process.env.NODE_ENV, 'production');
     assert.ok(
@@ -36,7 +37,7 @@ test(
       failStatus = 500;
     const provider = createServer(async (request, response) => {
       providerCalls++;
-      const isSearch = request.url === '/tavily/search';
+      const isSearch = request.url === '/deepseek/v1/tools/search';
       if (request.method !== 'POST' || (!isSearch && request.url !== '/deepseek/chat/completions')) {
         response.writeHead(404, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ error: 'Unknown local fixture route' }));
@@ -71,7 +72,7 @@ test(
               {
                 title: '公开微积分资料',
                 url: sourceUrl,
-                content: '公开微积分资料可用于复习。',
+                snippet: '公开微积分资料可用于复习。',
                 score: 0.9,
               },
             ],
@@ -127,8 +128,7 @@ test(
             timeoutMs: 10000,
           },
           webSearch: {
-            provider: 'tavily',
-            tavily: { baseUrl: `http://127.0.0.1:${port}/tavily`, apiKey: fakeSecret },
+            provider: 'deepseek',
           },
           limits: { dailyRequests, downloadTimeoutMs: 1000 },
         }),
@@ -196,7 +196,7 @@ test(
     }
     try {
       let ready = false;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < apiStartupPolls; i++) {
         if (api.exitCode !== null) throw new Error('Isolated API stopped before ready');
         try {
           if ((await fetch(`${origin}/api/health`)).ok) {
@@ -285,7 +285,7 @@ test(
           assert.equal(status.analysis.available, true);
           assert.equal(status.model, 'deepseek-flash');
           assert.equal(status.search.available, true);
-          assert.equal(status.searchProvider, 'tavily');
+          assert.equal(status.searchProvider, 'deepseek');
           assert.ok(!JSON.stringify(status).includes(fakeSecret));
           await teacher.call('/ai-study/status', 'GET', undefined, 403);
           await admin.call('/ai-study/reports', 'GET', undefined, 403);
@@ -310,6 +310,29 @@ test(
           await db.question.update({ where: { id: q.id }, data: { currentVersion: 2 } });
           report = (await create()).data;
           assert.equal(report.status, 'ready');
+          const comparisons = (await student.call('/mistakes?review=1')).data.items;
+          assert.ok(!comparisons.some((entry: any) => entry.id === otherMistake.id));
+          const review = comparisons.find((entry: any) => entry.id === mistake.id).review;
+          assert.equal(review.stem, '固定旧题干');
+          assert.equal(review.studentAnswer, 'B');
+          assert.equal(review.correctAnswer, 'A');
+          const materials = (await student.call('/mistakes/material?courseId=' + course.id)).data.items;
+          assert.deepEqual(
+            materials.map((item: { id: string }) => item.id),
+            [mistake.id],
+          );
+          const material = (await student.call('/mistakes/material?recordId=' + mistake.id)).data.items[0];
+          assert.deepEqual(material, materials[0]);
+          assert.equal(material.review.stem, '固定旧题干');
+          assert.equal(material.review.explanation, '固定旧解析');
+          assert.equal(material.review.studentAnswer, 'B');
+          assert.equal(material.review.correctAnswer, 'A');
+          assert.equal(material.courseTitle, course.title);
+          assert.ok(!('answer' in material.question) && !('explanation' in material.question));
+          await other.call('/mistakes/material?recordId=' + mistake.id, 'GET', undefined, 404);
+          await teacher.call('/mistakes/material', 'GET', undefined, 403);
+          const publicList = (await student.call('/mistakes')).data.items;
+          assert.ok(publicList.every((entry: any) => !('review' in entry) && !('answer' in entry.question)));
           assert.equal(report.mistakes[0].stem, '固定旧题干');
           assert.equal(report.mistakes[0].correctAnswer, 'A');
           assert.equal(input.mistakes[0].correctAnswer, 'A');
@@ -435,11 +458,11 @@ test(
           ).data;
           assert.equal(report.search.sources.length, 1);
           assert.equal(report.search.citations.length, 1);
-          assert.equal(report.search.provider, 'tavily');
+          assert.equal(report.search.provider, 'deepseek');
           assert.equal(searchRequest.query, '函数 同类练习题');
-          assert.equal(searchRequest.search_depth, 'basic');
-          assert.equal(searchRequest.include_answer, false);
-          assert.equal(searchRequest.include_raw_content, false);
+          assert.equal(searchRequest.count, 6);
+          assert.equal(searchRequest.need_content, false);
+          assert.deepEqual(Object.keys(searchRequest).sort(), ['count', 'need_content', 'query']);
           const exported = await student.call(`/ai-study/reports/${report.id}/export?format=json`);
           assert.equal(exported.data.id, report.id);
           assert.ok(exported.response.headers.get('content-disposition')?.includes('attachment'));
@@ -523,12 +546,43 @@ test(
               },
             },
           });
+          const sealed = (await student.call('/mistakes?review=1')).data.items.find(
+            (entry: any) => entry.id === mistake.id,
+          );
+          assert.equal(sealed.review, null);
+          assert.ok(!('answer' in sealed.question));
+          const protectedMaterial = (await student.call('/mistakes/material?recordId=' + mistake.id)).data
+            .items[0];
+          assert.equal(protectedMaterial.review, null);
+          assert.deepEqual(Object.keys(protectedMaterial.question).sort(), ['knowledgePoints', 'stem']);
+          assert.ok(!JSON.stringify(protectedMaterial).includes('固定旧解析'));
+          assert.equal(
+            (await student.call('/mistakes/material?courseId=' + course.id)).data.items.find(
+              (row: { id: string }) => row.id === mistake.id,
+            ).review,
+            null,
+          );
           assert.equal((await student.call('/ai-study/reports')).data.total, 0);
           await student.call(`/ai-study/reports/${report.id}/export`, 'GET', undefined, 403);
           await db.exam.update({
             where: { id: exam.id },
             data: { answerReleaseAt: new Date(Date.now() - 1000) },
           });
+          const answerOnly = (await student.call('/mistakes/material?recordId=' + mistake.id)).data.items[0];
+          // The student answered the second version incorrectly after the first report.
+          assert.equal(answerOnly.review.stem, '后续新版题干');
+          assert.equal(answerOnly.review.studentAnswer, 'A');
+          assert.equal(answerOnly.review.correctAnswer, 'B');
+          assert.equal(answerOnly.review.explanation, null);
+          await db.exam.update({
+            where: { id: exam.id },
+            data: { explanationReleaseAt: new Date(Date.now() - 1000) },
+          });
+          assert.equal(
+            (await student.call('/mistakes/material?recordId=' + mistake.id)).data.items[0].review
+              .explanation,
+            '固定旧解析',
+          );
         },
       );
       await t.test(

@@ -314,7 +314,61 @@ test('Assessment security regressions use independent data and real PostgreSQL l
       const visible = await teacher.call('GET', `/appeals?courseId=${course.id}`);
       assert.ok(visible.items.some((row: { id: string }) => row.id === appeal.id));
       await teacher2.call('POST', `/appeals/${appeal.id}/resolve`, { resolution: '尝试处理复核申请' }, 403);
-      await teacher.call('POST', `/appeals/${appeal.id}/resolve`, { resolution: '已核实成绩和评分依据' });
+      const path = (status: string, search: string, page = 1) =>
+        `/appeals?courseId=${course.id}&status=${status}&search=${encodeURIComponent(search)}&pageSize=1&page=${page}`;
+      // A newer, unrelated appeal occupies the first unfiltered page.
+      const { exam: other } = await makeExam('另一场阶段测验');
+      const newerAttempt = await student.call('POST', `/exams/${other.id}/start`, {});
+      await student.call('POST', `/attempts/${newerAttempt.id}/submit`, {
+        idempotencyKey: `appeal-filter-${suffix}`,
+      });
+      await db.exam.update({
+        where: { id: other.id },
+        data: {
+          endsAt: new Date(Date.now() - 1000),
+          entryClosesAt: new Date(Date.now() - 2000),
+          appealDeadline: new Date(Date.now() + 3600000),
+        },
+      });
+      await teacher.call('POST', `/exams/${other.id}/release`, {});
+      const newer = await student.call('POST', `/attempts/${newerAttempt.id}/appeals`, {
+        reason: '申请核对评分细则',
+      });
+      const firstPage = await teacher.call('GET', path('pending', ''));
+      assert.equal(firstPage.total, 2);
+      assert.equal(firstPage.items[0].id, newer.id);
+      for (const match of ['重新核实', exam.title]) {
+        const found = await teacher.call('GET', path('pending', match));
+        assert.equal(found.total, 1);
+        assert.equal(found.items[0].id, appeal.id);
+        assert.equal(found.items[0].courseTitle, course.title);
+        assert.equal(found.items[0].studentName, student.user.name);
+        assert.equal((await teacher2.call('GET', path('pending', match))).total, 0);
+      }
+      await teacher.call(
+        'POST',
+        `/appeals/${appeal.id}/resolve`,
+        { resolution: '已核实成绩和评分依据', decision: 'invalid' },
+        400,
+      );
+      await teacher.call('POST', `/appeals/${appeal.id}/resolve`, {
+        resolution: '已核实成绩和评分依据',
+        decision: 'rejected',
+      });
+      const receipt = await student.call('GET', path('rejected', exam.title));
+      assert.equal(receipt.items[0].decision, 'rejected');
+      assert.equal(receipt.items[0].status, 'resolved');
+      assert.equal((await teacher.call('GET', path('approved', exam.title))).total, 0);
+      assert.equal((await teacher.call('GET', path('rejected', '其他理由'))).total, 0);
+      const next = await teacher.call('GET', path('resolved', exam.title, 2));
+      assert.equal(next.total, 1);
+      assert.equal(next.items.length, 0);
+      await db.exam.update({
+        where: { id: exam.id },
+        data: { scoreReleaseAt: new Date(Date.now() + 3600000) },
+      });
+      assert.equal((await student.call('GET', path('rejected', exam.title))).total, 0);
+      assert.equal((await student.call('GET', path('resolved', exam.title))).items[0].decision, null);
       await student.call('GET', `/attempts/${attempt.id}`);
     },
   );

@@ -34,6 +34,7 @@ export const forumListQuery = forumPageQuery
     problemId: problemId.optional(),
     q: z.string().trim().max(200).optional(),
     solved: z.enum(['true', 'false']).optional(),
+    sort: z.enum(['latest', 'replies']).optional(),
   })
   .strict();
 export const forumPostInput = z
